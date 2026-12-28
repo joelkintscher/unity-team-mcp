@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { unifiedDiff } from "../dist/diff.js";
@@ -10,6 +10,7 @@ function setup(t) {
   const project = tempProject(t);
   const history = new History(project, join(project, ".unity-mcp"));
   return {
+    project,
     history,
     read: (path) => readFileSync(join(project, path), "utf8"),
     exists: (path) => existsSync(join(project, path)),
@@ -76,7 +77,7 @@ test("history records, compares and restores exactly the task's files", (t) => {
     { file: "Assets/New.mat", change: "added" },
     { file: "Assets/New.mat.meta", change: "added" },
   ]);
-  history.end("t", history.capture(resources));
+  history.end("t", history.stateFor("t", resources));
   assert.deepEqual(history.changedSince("t", resources), []);
   write("Assets/A/one.cs", "1!!");
   assert.deepEqual(history.changedSince("t", resources), ["Assets/A/one.cs"]);
@@ -95,13 +96,23 @@ test("a task taken up again keeps its first record unless others changed the fil
   write("Assets/A.cs", "1");
   history.begin("t", resources);
   write("Assets/A.cs", "2");
-  history.end("t", history.capture(resources));
+  history.end("t", history.stateFor("t", resources));
   history.begin("t", resources);
   assert.equal(history.changes("t", resources).length, 1);
-  history.end("t", history.capture(resources));
+  history.end("t", history.stateFor("t", resources));
   write("Assets/A.cs", "3");
   history.begin("t", resources);
   assert.deepEqual(history.changes("t", resources), []);
+});
+
+test("resources that are too large are left alone, with a reason", (t) => {
+  const { history, write, project } = setup(t);
+  write("Assets/Video/big.mp4", "");
+  truncateSync(join(project, "Assets/Video/big.mp4"), 201 * 1024 * 1024);
+  history.begin("t", ["Assets/Video"]);
+  assert.equal(history.stateFor("t", ["Assets/Video"]), undefined, "does not read it all just to finish");
+  assert.equal(history.changes("t", ["Assets/Video"]), null);
+  assert.match(history.missing("t"), /201 MB/);
 });
 
 test("undoing never silently discards what another task saved in the same scene", async (t) => {

@@ -122,7 +122,7 @@ export function registerTeamTools(server: Server) {
       const { board, history, unity } = ctx();
       const { resources } = board.task(task);
       if (status === "done" && unity.isRunning()) await requireSaved(scenesOf(resources));
-      const after = history.capture(resources);
+      const after = history.stateFor(task, resources);
       const wasActive = board.task(task).status === "active";
       const updated = board.update(agent, task, status, result);
       if (wasActive) history.end(task, after);

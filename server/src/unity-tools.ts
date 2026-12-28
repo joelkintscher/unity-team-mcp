@@ -318,13 +318,19 @@ export function registerUnityTools(server: Server) {
         timeout: z.number().int().min(5).max(3600).default(120).describe("Seconds"),
       },
     },
-    async ({ agent, method, args, timeout }) => {
+    async ({ agent, method, args, timeout }, extra) => {
       const { board, unity, self } = ctx();
       const who = agent ?? self();
       board.lock(who, [EDITOR]);
+      const start = Date.now();
+      const alive = setInterval(() => {
+        board.heartbeat(who);
+        progress(extra, (Date.now() - start) / 1000).catch(() => {});
+      }, 10_000);
       try {
         return text(await unity.call("call", { method, args }, { timeoutMs: timeout * 1000 }));
       } finally {
+        clearInterval(alive);
         board.unlock(who, [EDITOR]);
       }
     },

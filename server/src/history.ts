@@ -62,13 +62,14 @@ export class History {
   }
 
   /** The current state, for end(). Take it while the task still holds its locks. */
-  capture(resources: string[]): Hashes {
-    return this.hash(this.files(this.paths(resources)));
+  stateFor(task: string, resources: string[]): Hashes | undefined {
+    const record = this.load(task);
+    return record && !record.skipped ? this.capture(resources) : undefined;
   }
 
-  end(task: string, after: Hashes, now = Date.now()) {
+  end(task: string, after: Hashes | undefined, now = Date.now()) {
     const record = this.load(task);
-    if (!record || record.skipped) return;
+    if (!record || !after) return;
     record.after = after;
     record.endedAt = now;
     this.save(task, record);
@@ -166,6 +167,10 @@ export class History {
 
   forget(task: string) {
     rmSync(this.folder(task), { recursive: true, force: true });
+  }
+
+  private capture(resources: string[]): Hashes {
+    return this.hash(this.files(this.paths(resources)));
   }
 
   private folder(task: string): string {
