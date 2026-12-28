@@ -61,7 +61,7 @@ Bitte Claude um das Dashboard (Tool `dashboard`), oder starte es unabhängig von
 node --disable-warning=ExperimentalWarning /pfad/zu/unity-mcp/server/dist/index.js dashboard
 ```
 
-Die Adresse ist normalerweise `http://127.0.0.1:7420/`. Pro Projekt läuft ein Dashboard. Startet es eine Claude-Session, endet es mit ihr. Es zeigt nur an, ändert nichts und ist nur vom eigenen Rechner aus erreichbar.
+Die Adresse ist normalerweise `http://127.0.0.1:7420/`. Pro Projekt läuft ein Dashboard. Startet es eine Claude-Session, endet es mit ihr. Die Oberfläche ist auf Englisch. Es zeigt nur an, ändert nichts und ist nur vom eigenen Rechner aus erreichbar.
 
 ## Erkennung des Input-Systems
 

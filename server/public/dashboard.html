@@ -1,100 +1,115 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Unity MCP</title>
 <style>
   :root {
-    color-scheme: light dark;
-    --bg: light-dark(#eceef0, #17191c);
-    --panel: light-dark(#fbfcfc, #202327);
-    --line: light-dark(#d3d7db, #34393f);
-    --text: light-dark(#1c2024, #e6e8ea);
-    --muted: light-dark(#59616a, #9aa3ac);
-    --active: light-dark(#0b62c4, #6db1ff);
-    --done: light-dark(#1f7a45, #5fc48a);
-    --failed: light-dark(#b8322a, #ff8a7e);
-    --warn: light-dark(#8a5a00, #e8b04a);
-    --edge: light-dark(#aab1b8, #4b535b);
+    color-scheme: dark;
+    --bg: #121416;
+    --panel: #1a1d20;
+    --raised: #24282c;
+    --line: #2d3237;
+    --text: #eceeef;
+    --muted: #98a1a9;
+    --active: #74b4ff;
+    --done: #6ac795;
+    --failed: #ff8b7b;
+    --warn: #ecb655;
+    --edge: #4d565e;
   }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 system-ui, sans-serif; }
+  * { box-sizing: border-box; scrollbar-color: #434a51 transparent; scrollbar-width: thin; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
   h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
-  h1 { font-size: 17px; font-weight: 650; }
-  h2 { font-size: 14px; font-weight: 650; }
+  h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+  h2 { font-size: 14px; font-weight: 600; }
+  h3 { font-size: 17px; font-weight: 600; }
   button { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
   .muted { color: var(--muted); }
   .num { font-variant-numeric: tabular-nums; }
-  code { font: 12px/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace; overflow-wrap: anywhere; }
+  code { font: 12px/1.55 ui-monospace, "Cascadia Mono", Menlo, monospace; overflow-wrap: anywhere; }
 
-  header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  #progress { display: flex; align-items: center; gap: 10px; flex: 1 1 200px; max-width: 420px; }
-  #bar { flex: 1; height: 6px; border-radius: 3px; background: var(--line); display: flex; overflow: hidden; }
-  #bar i { transition: width .4s; }
-  #unity { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-  .dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c, var(--muted)); }
-  .banner { padding: 9px 20px; border-bottom: 1px solid var(--line); color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #progress { display: flex; align-items: center; gap: 12px; flex: 1 1 220px; max-width: 460px; }
+  #bar { flex: 1; height: 8px; border-radius: 4px; background: var(--raised); display: flex; gap: 2px; overflow: hidden; }
+  #bar i { transition: width .5s; }
+  #unity { margin-left: auto; display: flex; align-items: center; gap: 9px; }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); }
+  .live { animation: pulse 1.8s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .banner { padding: 10px 24px; border-bottom: 1px solid var(--line); color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; padding: 16px 20px 32px; align-items: start; }
-  .col { display: grid; gap: 16px; min-width: 0; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
-  section > .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); min-height: 44px; }
-  .empty { padding: 18px 14px; color: var(--muted); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; padding: 20px 24px 40px; align-items: start; max-width: 1800px; margin: 0 auto; }
+  .col { display: grid; gap: 20px; min-width: 0; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 0; overflow: hidden; }
+  section > .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; min-height: 48px; }
+  .empty { padding: 4px 16px 18px; color: var(--muted); }
 
-  #flow { position: relative; overflow: auto; max-height: 62vh; padding: 16px; }
-  #graph { position: relative; display: flex; gap: 52px; width: max-content; min-width: 100%; padding-right: 16px; }
+  .agent { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; vertical-align: bottom; }
+  .agent i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--c); color: #121416; font: 700 11px/1 system-ui, sans-serif; text-transform: uppercase; }
+  .agent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #flow { position: relative; overflow: auto; max-height: 62vh; padding: 24px 20px; border-block: 1px solid var(--line); background: radial-gradient(circle, #2a2f34 1px, transparent 1.2px) 0 0 / 20px 20px var(--bg); background-attachment: local; }
+  #flow:last-child { border-bottom: 0; }
+  #graph { position: relative; display: flex; gap: 48px; width: max-content; min-width: 100%; padding-right: 20px; }
   #graph svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-  #graph path { fill: none; stroke: var(--edge); stroke-width: 1.5; }
-  #graph path.lit { stroke: var(--active); stroke-width: 2; }
-  .stage { display: flex; flex-direction: column; justify-content: center; gap: 12px; width: 212px; }
-  .task { position: relative; z-index: 1; display: block; width: 100%; text-align: left; padding: 9px 11px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); cursor: pointer; }
+  #graph path { fill: none; stroke: var(--edge); stroke-width: 1.75; }
+  #graph path.done { stroke: color-mix(in srgb, var(--done) 55%, var(--bg)); }
+  #graph path.lit { stroke: var(--active); stroke-width: 2.25; }
+  .stage { display: flex; flex-direction: column; justify-content: center; gap: 14px; width: 204px; }
+  .task { position: relative; z-index: 1; display: block; width: 100%; text-align: left; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); cursor: pointer; transition: border-color .15s; }
   .task:hover { border-color: var(--muted); }
+  .task.active { border-color: color-mix(in srgb, var(--active) 45%, var(--line)); background: color-mix(in srgb, var(--active) 11%, var(--raised)); }
+  .task.failed { border-color: color-mix(in srgb, var(--failed) 45%, var(--line)); }
+  .task.done, .task.waiting { background: var(--panel); }
   .task[aria-pressed=true] { border-color: var(--active); box-shadow: 0 0 0 1px var(--active); }
   .task b { display: block; font-weight: 600; overflow-wrap: anywhere; }
-  .task .state { display: flex; align-items: center; gap: 6px; margin-top: 4px; color: var(--c, var(--muted)); font-size: 12.5px; }
-  .task .state span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .task.active { background: color-mix(in srgb, var(--active) 9%, var(--panel)); }
-  .task.done b { font-weight: 450; color: var(--muted); }
+  .task.done b, .task.waiting b { font-weight: 500; color: var(--muted); }
+  .task .state { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--c); font-size: 13px; }
+  .task .agent { color: var(--text); margin-left: auto; }
 
-  #detail { border-top: 1px solid var(--line); padding: 14px; display: grid; gap: 12px; }
+  #detail { padding: 18px 16px 20px; display: grid; gap: 14px; }
   #detail p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
-  #detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 16px; }
+  #detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 20px; }
   #detail dt { color: var(--muted); }
 
-  #tests { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 16px; padding: 14px; }
+  #tests { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px 16px; padding: 4px 16px 18px; }
   .test { min-width: 0; }
-  .shots { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 4px; background: var(--bg); aspect-ratio: 16 / 9; margin-bottom: 7px; }
+  .frame { position: relative; margin-bottom: 9px; }
+  .shots { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 7px; background: var(--bg); aspect-ratio: 16 / 9; }
   .shots a { flex: 0 0 100%; scroll-snap-align: start; }
   .shots img { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .shots span { margin: auto; color: var(--muted); font-size: 13px; }
-  .test .verdict { color: var(--c); font-weight: 600; }
+  .shots span { margin: auto; color: var(--muted); }
+  .verdict { position: absolute; left: 8px; top: 8px; padding: 2px 9px; border-radius: 5px; background: var(--bg); color: var(--c); font-weight: 600; font-size: 13px; }
+  .test .by { display: flex; justify-content: space-between; gap: 10px; }
   .test p { font-size: 13px; overflow-wrap: anywhere; }
 
   #view img { display: block; width: 100%; }
-  #view .empty { min-height: 0; }
-  .plain { border: 1px solid var(--line); background: var(--bg); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+  .plain { border: 1px solid var(--line); background: var(--raised); border-radius: 7px; padding: 5px 13px; cursor: pointer; }
   .plain:hover { border-color: var(--muted); }
   .plain:disabled { opacity: .6; cursor: default; }
 
   ul { list-style: none; }
-  #agents li, #locks li, #events li { padding: 9px 14px; }
-  li + li { border-top: 1px solid var(--line); }
-  #agents li { display: grid; grid-template-columns: 9px minmax(0, 1fr); gap: 0 10px; }
-  #agents .dot { margin-top: 6px; }
-  #agents .who { overflow-wrap: anywhere; font-weight: 600; }
-  #events { max-height: 420px; overflow: auto; }
-  #events li { font-size: 13px; overflow-wrap: anywhere; }
-  #events time { float: right; margin-left: 10px; }
+  #agents li, #locks li, #events li { padding: 10px 16px; border-top: 1px solid var(--line); }
+  #agents .top { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
+  #agents time { font-weight: 400; flex: none; }
+  #agents .job { padding-left: 25px; overflow-wrap: anywhere; }
+  #locks .agent { font-size: 13px; margin-top: 3px; color: var(--muted); }
+  #events { max-height: 460px; overflow: auto; }
+  #events li { font-size: 13px; overflow-wrap: anywhere; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
+  #events .agent span { display: none; }
   [hidden] { display: none !important; }
 
   @media (max-width: 860px) {
-    main { grid-template-columns: minmax(0, 1fr); padding: 12px; }
-    header { padding: 12px; }
+    main { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
+    .col { gap: 12px; }
+    header { position: static; padding: 14px 16px; }
+    .banner { padding-inline: 16px; }
     #unity { margin-left: 0; }
   }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
@@ -107,7 +122,7 @@
 <main>
   <div class="col">
     <section>
-      <div class="head"><h2>Aufgaben</h2><span id="summary" class="muted"></span></div>
+      <div class="head"><h2>Tasks</h2><span id="summary" class="muted"></span></div>
       <div id="flow" data-scroll><div id="graph"></div></div>
       <div id="detail" hidden></div>
     </section>
@@ -116,25 +131,25 @@
       <div id="playtests"></div>
     </section>
     <section id="view">
-      <div class="head"><h2>Spielansicht</h2><button class="plain" id="shoot">Bild holen</button></div>
-      <div id="shot"><p class="empty">Holt ein aktuelles Bild der Hauptkamera aus Unity.</p></div>
+      <div class="head"><h2>Game view</h2><button class="plain" id="shoot">Take picture</button></div>
+      <div id="shot"><p class="empty">Fetches a current picture of the main camera from Unity.</p></div>
     </section>
   </div>
   <div class="col">
     <section><div class="head"><h2>Agents</h2></div><ul id="agents"></ul></section>
-    <section><div class="head"><h2>Sperren</h2></div><ul id="locks"></ul></section>
-    <section><div class="head"><h2>Verlauf</h2></div><ul id="events" data-scroll></ul></section>
+    <section><div class="head"><h2>Locks</h2></div><ul id="locks"></ul></section>
+    <section><div class="head"><h2>Activity</h2></div><ul id="events" data-scroll></ul></section>
   </div>
 </main>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const STATUS = {
-  waiting: ["Wartet", "--muted"],
-  ready: ["Bereit", "--warn"],
-  active: ["In Arbeit", "--active"],
-  done: ["Fertig", "--done"],
-  failed: ["Gescheitert", "--failed"],
+  waiting: ["Waiting", "--muted"],
+  ready: ["Ready", "--warn"],
+  active: ["Working", "--active"],
+  done: ["Done", "--done"],
+  failed: ["Failed", "--failed"],
 };
 let state;
 let selected = null;
@@ -155,32 +170,25 @@ function el(tag, props = {}, ...children) {
 
 function since(ms) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return "gerade eben";
-  if (s < 3600) return `vor ${Math.floor(s / 60)} min`;
-  if (s < 86400) return `vor ${Math.floor(s / 3600)} h`;
-  return `vor ${Math.floor(s / 86400)} T`;
+  if (s < 60) return "now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return `${Math.floor(s / 86400)}d ago`;
 }
 const ago = (ms) => el("time", { class: "muted num", "data-since": ms, datetime: new Date(ms).toISOString() }, since(ms));
 
-/** The board logs in English for the agents. Unknown entries are shown as they are. */
-const EVENTS = [
-  [/^joined(?: as (.+))?$/s, (role) => (role ? `ist dabei als ${role}` : "ist dabei")],
-  [/^planned (\d+) task\(s\): (.*)$/s, (n, ids) => `${n} neue Aufgabe${n === "1" ? "" : "n"}: ${ids}`],
-  [/^started (.*)$/s, (id) => `beginnt ${id}`],
-  [/^done (.*)$/s, (rest) => `fertig: ${rest}`],
-  [/^failed (.*)$/s, (rest) => `gescheitert: ${rest}`],
-  [/^reopened (.*)$/s, (rest) => `wieder offen: ${rest}`],
-  [/^playtest \S+ (passed|failed)$/, (r) => `Playtest ${r === "passed" ? "bestanden" : "gescheitert"}`],
-  [/^note: (.*)$/s, (text) => `Notiz: ${text}`],
-  [/^went silent; .*$/, () => "meldet sich nicht mehr, Aufgaben und Sperren sind wieder frei"],
-];
-function eventText(text) {
-  for (const [pattern, german] of EVENTS) {
-    const match = pattern.exec(text);
-    if (match) return german(...match.slice(1));
-  }
-  return text;
+const AGENT_COLORS = ["#8fb8f0", "#f0a868", "#8fd0a0", "#e29ac4", "#d9c860", "#7fcfd2", "#b9a5ee", "#e8978a"];
+/** An agent's color and initial, the same everywhere on the page. The random end of the id stays in the tooltip. */
+function agentTag(id) {
+  const name = id.replace(/-[0-9a-f]{6}$/, "");
+  const index = state.agents.findIndex((a) => a.id === id);
+  const tag = el("span", { class: "agent", title: id }, el("i", { "aria-hidden": "true" }, name[0]), el("span", {}, name));
+  tag.style.setProperty("--c", AGENT_COLORS[Math.max(0, index) % AGENT_COLORS.length]);
+  return tag;
 }
+
+/** Playtest ids mean nothing to people. */
+const eventText = (text) => text.replace(/^playtest \S+ (passed|failed)$/, "playtest $1").replace(/^./, (c) => c.toUpperCase());
 
 function statusOf(task, byId) {
   if (task.status !== "open") return task.status;
@@ -207,7 +215,7 @@ function renderHeader(byId) {
   const total = state.tasks.length;
   const count = (s) => state.tasks.filter((t) => t.status === s).length;
   $("progress").hidden = !total;
-  $("count").textContent = `${count("done")} von ${total} fertig`;
+  $("count").textContent = `${count("done")} of ${total} done`;
   $("bar").replaceChildren(
     ...["done", "active", "failed"].map((s) => {
       const part = el("i");
@@ -216,26 +224,26 @@ function renderHeader(byId) {
     }),
   );
   const ready = state.tasks.filter((t) => statusOf(t, byId) === "ready").length;
-  $("summary").textContent = total ? `${count("active")} in Arbeit, ${ready} bereit` : "";
+  $("summary").textContent = total ? `${count("active")} in progress, ${ready} ready` : "";
 
   const u = state.unity;
   const [text, color] = offline
-    ? ["Dashboard getrennt", "--failed"]
+    ? ["Dashboard offline", "--failed"]
     : !u.connected
-      ? ["Unity nicht verbunden", "--muted"]
+      ? ["Unity not connected", "--muted"]
       : u.compileFailed
-        ? ["Skripte fehlerhaft", "--failed"]
+        ? ["Scripts have errors", "--failed"]
         : u.busy
-          ? ["Unity kompiliert", "--warn"]
+          ? ["Unity is compiling", "--warn"]
           : u.playing
-            ? ["Unity spielt", "--active"]
-            : ["Unity bereit", "--done"];
+            ? ["Unity is playing", "--active"]
+            : ["Unity ready", "--done"];
   $("unity").replaceChildren(el("span", { class: "dot", color }), text);
   document.title = total ? `${count("done")}/${total} · ${state.project}` : state.project;
 
   const banners = [];
   if (offline) {
-    banners.push(["--failed", "Keine Verbindung zum Dashboard-Server. Vermutlich wurde die Session beendet, die ihn gestartet hat. Du siehst den letzten Stand."]);
+    banners.push(["--failed", "Lost the dashboard server. The session that started it has probably ended. This is the last known state."]);
   }
   if (u.compileErrors?.length) banners.push(["--failed", u.compileErrors.slice(0, 5).join("\n")]);
   if (u.connected && u.input?.playtestInput !== "ready" && u.input) {
@@ -244,8 +252,8 @@ function renderHeader(byId) {
     banners.push([
       "--warn",
       u.input.playtestInput === "unavailable"
-        ? "Playtests können keine Tasten oder Maus simulieren, weil das Input System fehlt oder nicht aktiv ist."
-        : `Diese Skripte benutzen das alte Input-System und bemerken simulierte Tasten nicht: ${files}${more > 0 ? ` und ${more} weitere` : ""}`,
+        ? "Playtests cannot simulate keys or mouse because the Input System is missing or not active."
+        : `These scripts use the old input system and do not notice simulated keys: ${files}${more > 0 ? ` and ${more} more` : ""}`,
     ]);
   }
   $("banners").replaceChildren(...banners.map(([color, text]) => el("div", { class: "banner", color }, text)));
@@ -254,7 +262,7 @@ function renderHeader(byId) {
 function renderTasks(byId) {
   const graph = $("graph");
   if (!state.tasks.length) {
-    graph.replaceChildren(el("p", { class: "muted" }, "Noch keine Aufgaben. Sobald ein Agent einen Plan anlegt, erscheint er hier."));
+    graph.replaceChildren(el("p", { class: "muted" }, "No tasks yet. As soon as an agent creates a plan, it appears here."));
     selected = null;
   } else {
     graph.replaceChildren(
@@ -274,7 +282,7 @@ function renderTasks(byId) {
               },
             },
             el("b", {}, t.title),
-            el("span", { class: "state", color: STATUS[s][1] }, el("span", { class: "dot" }), el("span", {}, s === "active" ? t.assignee : STATUS[s][0])),
+            el("span", { class: "state", color: STATUS[s][1] }, el("span", { class: s === "active" ? "dot live" : "dot" }), STATUS[s][0], t.assignee ? agentTag(t.assignee) : null),
           );
         })),
       ),
@@ -303,7 +311,9 @@ function drawEdges() {
       const bend = 26;
       const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
       path.setAttribute("d", `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`);
+      const isDone = state.tasks.some((x) => x.id === d && x.status === "done");
       if (t.id === selected || d === selected) path.setAttribute("class", "lit");
+      else if (isDone) path.setAttribute("class", "done");
       svg.append(path);
     }
   }
@@ -316,46 +326,49 @@ function renderDetail(byId) {
   if (!t) return;
   const s = statusOf(t, byId);
   const rows = [
-    ["Kennung", el("code", {}, t.id)],
-    ["Status", t.assignee ? `${STATUS[s][0]}, ${t.assignee}` : STATUS[s][0]],
-    t.claimedAt && ["Begonnen", ago(t.claimedAt)],
-    t.role && ["Rolle", t.role],
-    t.dependsOn.length && ["Baut auf", t.dependsOn.map((d) => byId.get(d)?.title ?? d).join(", ")],
-    t.resources.length && ["Ändert", el("span", {}, t.resources.map((r) => el("div", {}, el("code", {}, r))))],
-    t.requiresPlaytest && ["Abschluss", "nur mit bestandenem Playtest"],
+    ["ID", el("code", {}, t.id)],
+    ["Status", STATUS[s][0]],
+    t.assignee && ["Agent", agentTag(t.assignee)],
+    t.claimedAt && ["Started", ago(t.claimedAt)],
+    t.role && ["Role", t.role],
+    t.dependsOn.length && ["Builds on", t.dependsOn.map((d) => byId.get(d)?.title ?? d).join(", ")],
+    t.resources.length && ["Changes", el("span", {}, t.resources.map((r) => el("div", {}, el("code", {}, r))))],
+    t.requiresPlaytest && ["To finish", "needs a passing playtest"],
   ].filter(Boolean);
   $("detail").replaceChildren(
     el("h3", {}, t.title),
     el("p", {}, t.description),
     el("dl", {}, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
-    ...(t.result ? [el("div", {}, el("h2", {}, "Ergebnis"), el("p", {}, t.result))] : []),
+    ...(t.result ? [el("div", {}, el("h2", {}, "Result"), el("p", {}, t.result))] : []),
   );
 }
 
 function renderPlaytests() {
   if (!state.playtests.length) {
-    $("playtests").replaceChildren(el("p", { class: "empty" }, "Noch kein Playtest gelaufen."));
+    $("playtests").replaceChildren(el("p", { class: "empty" }, "No playtest has run yet."));
     return;
   }
   const cards = state.playtests.map((p) => {
     const r = p.report;
     const images = r?.images ?? [];
-    const facts = [r?.seconds !== undefined && `${r.seconds} s`, r?.averageFps && `${r.averageFps} FPS`, images.length > 1 && `${images.length} Bilder`];
+    const facts = [r?.seconds !== undefined && `${r.seconds} s`, r?.averageFps && `${r.averageFps} FPS`, images.length > 1 && `${images.length} pictures`];
     return el(
       "article",
       { class: "test" },
-      el(
+      el("div", { class: "frame" }, el(
         "div",
         { class: "shots", "data-scroll": true, id: `shots-${p.id}`, tabindex: images.length > 1 ? 0 : null },
         images.length
           ? images.map((label, i) =>
               el("a", { href: `/playtests/${p.id}/${i}.jpg`, target: "_blank", title: label, "data-key": `shot-${p.id}-${i}` },
-                el("img", { src: `/playtests/${p.id}/${i}.jpg`, alt: label ?? `Bild ${i + 1}` })))
-          : el("span", {}, "Kein Bild"),
+                el("img", { src: `/playtests/${p.id}/${i}.jpg`, alt: label ?? `Picture ${i + 1}` })))
+          : el("span", {}, "No picture"),
       ),
-      el("p", {}, el("span", { class: "verdict", color: p.passed ? "--done" : "--failed" }, p.passed ? "Bestanden" : "Gescheitert"), " ", ago(p.finishedAt)),
+        el("span", { class: "verdict", color: p.passed ? "--done" : "--failed" }, p.passed ? "Passed" : "Failed"),
+      ),
+      el("div", { class: "by" }, agentTag(p.agent), ago(p.finishedAt)),
       r?.reason ? el("p", {}, r.reason) : null,
-      el("p", { class: "muted num" }, [p.agent, ...facts].filter(Boolean).join(", ")),
+      el("p", { class: "muted num" }, facts.filter(Boolean).join(", ")),
     );
   });
   $("playtests").replaceChildren(el("div", { id: "tests" }, cards));
@@ -371,24 +384,21 @@ function renderSide(byId) {
           return el(
             "li",
             {},
-            el("span", { class: "dot", color: task ? "--active" : "--muted" }),
-            el("div", {},
-              el("div", { class: "who" }, a.id),
-              el("div", {}, task ? task.title : "ohne Aufgabe"),
-              el("div", { class: "muted" }, a.role ? `${a.role}, ` : "", "zuletzt ", ago(a.lastSeen))),
+            el("div", { class: "top" }, agentTag(a.id), ago(a.lastSeen)),
+            el("div", { class: task ? "job" : "job muted" }, task ? task.title : "No task"),
           );
         })
-      : [el("li", { class: "muted" }, "Gerade ist kein Agent aktiv.")]),
+      : [el("li", { class: "muted" }, "No agent is active right now.")]),
   );
   $("locks").replaceChildren(
     ...(state.locks.length
-      ? state.locks.map((l) => el("li", {}, el("code", {}, l.resource), el("div", { class: "muted" }, l.agent)))
-      : [el("li", { class: "muted" }, "Nichts gesperrt.")]),
+      ? state.locks.map((l) => el("li", {}, el("code", {}, l.resource), el("div", {}, agentTag(l.agent))))
+      : [el("li", { class: "muted" }, "Nothing is locked.")]),
   );
   $("events").replaceChildren(
     ...(state.events.length
-      ? state.events.map((e) => el("li", {}, ago(e.at), e.agent ? el("span", { class: "muted" }, `${e.agent} `) : null, eventText(e.text)))
-      : [el("li", { class: "muted" }, "Noch nichts passiert.")]),
+      ? state.events.map((e) => el("li", {}, e.agent ? agentTag(e.agent) : el("span"), el("span", {}, eventText(e.text)), ago(e.at)))
+      : [el("li", { class: "muted" }, "Nothing has happened yet.")]),
   );
 }
 
@@ -438,19 +448,19 @@ new ResizeObserver(() => state && drawEdges()).observe($("flow"));
 $("shoot").onclick = async () => {
   const button = $("shoot");
   button.disabled = true;
-  button.textContent = "Wird geholt …";
+  button.textContent = "Taking picture…";
   try {
     const res = await fetch("/api/view");
     if (!res.ok) throw new Error(await res.text());
     const url = URL.createObjectURL(await res.blob());
     const old = $("shot").querySelector("img")?.src;
-    $("shot").replaceChildren(el("img", { src: url, alt: "Aktuelle Spielansicht" }));
+    $("shot").replaceChildren(el("img", { src: url, alt: "Current game view" }));
     if (old) URL.revokeObjectURL(old);
   } catch (e) {
-    $("shot").replaceChildren(el("p", { class: "empty" }, `Kein Bild: ${e.message}`));
+    $("shot").replaceChildren(el("p", { class: "empty" }, `No picture: ${e.message}`));
   }
   button.disabled = false;
-  button.textContent = "Bild holen";
+  button.textContent = "Take picture";
 };
 </script>
 </body>
