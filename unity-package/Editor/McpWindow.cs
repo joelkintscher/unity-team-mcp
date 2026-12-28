@@ -15,7 +15,7 @@ namespace UnityMcp
         private const string ScriptKey = "UnityMcp.ServerScript";
         private const string DashboardPidKey = "UnityMcp.DashboardPid";
         private const double GoneAfterSeconds = 120; // Without a task. Same as in server/public/dashboard.html.
-        private const string ProjectPage = "https://github.com/joelkintscher/unity-team";
+        private const string ProjectPage = "https://github.com/joelkintscher/unity-team-mcp";
 
         private static readonly Color Good = new Color(0.42f, 0.78f, 0.58f);
         private static readonly Color Warn = new Color(0.93f, 0.71f, 0.33f);
@@ -160,7 +160,7 @@ namespace UnityMcp
             if (script == null)
             {
                 EditorGUILayout.HelpBox(
-                    "The server was not found. Run \"npm install\" and \"npm run build\" in the server folder of unity-team, " +
+                    "The server was not found. Run \"npm install\" and \"npm run build\" in the server folder of unity-team-mcp, " +
                     "then search again or choose server/dist/index.js yourself.", MessageType.Info);
             }
             else

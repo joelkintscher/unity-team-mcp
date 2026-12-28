@@ -21,8 +21,8 @@ You need Unity 6 and Node.js 22.13 or later.
 **1. Get the code and build the server**
 
 ```sh
-git clone https://github.com/joelkintscher/unity-team
-cd unity-team/server
+git clone https://github.com/joelkintscher/unity-team-mcp
+cd unity-team-mcp/server
 npm install
 npm run build
 ```
@@ -35,7 +35,7 @@ npm run build
 
 ```sh
 claude mcp add unity-team --env UNITY_PROJECT_PATH=/path/to/unity-project -- \
-  node --disable-warning=ExperimentalWarning /path/to/unity-team/server/dist/index.js
+  node --disable-warning=ExperimentalWarning /path/to/unity-team-mcp/server/dist/index.js
 ```
 
 Without `UNITY_PROJECT_PATH`, the server looks for the project from the working directory upwards, and then for the one that is open in Unity. That way one entry in the settings of a client such as Codex works for every project, as long as only one is open.
@@ -76,7 +76,7 @@ Only files among the task's resources are covered, up to 200 MB per task. This d
 Open it from the Unity window, ask Claude for it (the `dashboard` tool), or start it independently of a session from the Unity project's folder:
 
 ```sh
-node --disable-warning=ExperimentalWarning /path/to/unity-team/server/dist/index.js dashboard
+node --disable-warning=ExperimentalWarning /path/to/unity-team-mcp/server/dist/index.js dashboard
 ```
 
 The address is usually `http://127.0.0.1:7420/`. Each project has one dashboard. If a Claude session starts it, it ends with that session. It is read-only and can only be reached from your own computer.

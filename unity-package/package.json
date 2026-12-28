@@ -13,7 +13,7 @@
     "com.unity.modules.terrain": "1.0.0",
     "com.unity.nuget.newtonsoft-json": "3.2.1"
   },
-  "documentationUrl": "https://github.com/joelkintscher/unity-team#readme",
+  "documentationUrl": "https://github.com/joelkintscher/unity-team-mcp#readme",
   "author": {
     "name": "Joel Kintscher",
     "url": "https://github.com/joelkintscher"
