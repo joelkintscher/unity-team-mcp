@@ -87,6 +87,40 @@ namespace UnityMcp
             return result;
         }
 
+        /// <summary>
+        /// Loads open scenes again after their files changed outside of Unity. Must happen before the next import, which
+        /// would ask the user what to do and block the editor until they answer.
+        /// </summary>
+        public static JToken ReloadScenes(JObject p)
+        {
+            RequireEditMode();
+            var changed = p["scenes"].Select(s => (string)s).ToArray();
+            var active = SceneManager.GetActiveScene().path;
+            foreach (var scene in Scenes.Open().Where(s => changed.Contains(s.path)).ToArray())
+            {
+                var path = scene.path;
+                var exists = File.Exists(path);
+                if (SceneManager.sceneCount > 1)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                    if (exists) EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                }
+                else if (exists) EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
+                else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            }
+            var restored = Scenes.Open().FirstOrDefault(s => s.path == active);
+            if (restored.IsValid()) SceneManager.SetActiveScene(restored);
+            return true;
+        }
+
+        public static void RequireCompiled()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+                throw new CommandException("Unity is still compiling. Call unity_compile and wait for its result first.");
+            if (EditorUtility.scriptCompilationFailed)
+                throw new CommandException("Scripts do not compile. Fix the errors that unity_compile reports first.");
+        }
+
         public static void RequireEditMode()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)

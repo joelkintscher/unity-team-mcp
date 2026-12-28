@@ -134,6 +134,6 @@ test("clear keeps finished tasks that unfinished ones build on", (t) => {
   const a = board.join("a");
   board.plan([task("old"), task("x", { dependsOn: ["old"] }), task("y", { dependsOn: ["x"] })]);
   for (const id of ["old", "x"]) (board.claim(a), board.update(a, id, "done", id));
-  assert.equal(board.clear(false), 1);
+  assert.deepEqual(board.clear(false), ["old"]);
   assert.deepEqual(board.claim(a).handoffs, [{ task: "x", title: "x", result: "x" }]);
 });

@@ -47,7 +47,7 @@ namespace UnityMcp
         private static System.Collections.Generic.IEnumerable<string> NotNull(this JToken[] tokens)
         {
             foreach (var t in tokens)
-                if (t != null) yield return t.ToString();
+                if (t != null) yield return Text(t);
         }
 
         private static object Read(object target, string path)
@@ -99,15 +99,16 @@ namespace UnityMcp
                     case "<=": return a <= b;
                 }
             }
-            var equal = string.Equals(Text(actual), expected.ToString(),
+            var equal = string.Equals(Text(actual), Text(expected),
                 actual is bool ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
             if (test == "==") return equal;
             if (test == "!=") return !equal;
-            throw new CommandException($"\"{test}\" compares numbers, but the member is {Text(actual)} and the value {expected}.");
+            throw new CommandException($"\"{test}\" compares numbers, but the member is {Text(actual)} and the value {Text(expected)}.");
         }
 
         private static string Text(object value)
         {
+            if (value is JValue json) value = json.Value; // Prints numbers in the system's language otherwise.
             if (value == null || (value is UnityEngine.Object o && o == null)) return "null";
             return value is IFormattable f ? f.ToString(null, CultureInfo.InvariantCulture) : value.ToString();
         }

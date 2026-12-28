@@ -1,104 +1,127 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
 
 namespace UnityMcp
 {
     internal static class SceneReader
     {
-        private const int MaxObjects = 400;
+        private const int MaxObjects = 500;
 
         public static JToken Hierarchy(JObject p)
         {
+            var prefab = (string)p["prefab"];
+            if (prefab != null) return SceneEditor.InPrefab(prefab, scene => Hierarchy(p, new[] { scene }));
+            return Hierarchy(p, Scenes.Open().ToArray());
+        }
+
+        private static JToken Hierarchy(JObject p, Scene[] scenes)
+        {
             var path = (string)p["path"];
+            var name = (string)p["name"];
+            var component = (string)p["component"];
             var depth = (int?)p["depth"] ?? 3;
-            var filter = (string)p["name"];
+            var inPrefab = p["prefab"] != null;
+            var output = new StringBuilder();
             var budget = MaxObjects;
 
-            JToken result;
+            void Print(IEnumerable<Transform> roots, int indent, string above)
+            {
+                if (name == null && component == null) Tree(roots, indent, depth, output, ref budget);
+                else Search(roots, above, name, component, output, ref budget);
+            }
+
             if (!string.IsNullOrEmpty(path))
             {
-                var start = Scenes.FindAnywhere(path) ?? Scenes.Require(Scenes.Get(null), path);
-                result = filter == null
-                    ? Describe(start.transform, depth, ref budget)
-                    : Search(new[] { start.transform }, filter, ref budget);
+                var start = Locate(path, inPrefab ? scenes[0] : (Scene?)null).transform;
+                output.Append(Line(start, Scenes.PathOf(start))).Append('\n');
+                Print(start.Cast<Transform>(), 1, Scenes.PathOf(start) + "/");
             }
             else
             {
-                var scenes = new JArray();
-                foreach (var scene in Scenes.Open())
+                foreach (var scene in scenes)
                 {
-                    var roots = scene.GetRootGameObjects().Select(o => o.transform).ToArray();
-                    var objects = new JArray();
-                    if (filter != null) objects = Search(roots, filter, ref budget);
-                    else
-                        foreach (var root in roots)
-                            if (budget > 0) objects.Add(Describe(root, depth, ref budget));
-                    scenes.Add(new JObject { ["scene"] = scene.path, ["objects"] = objects });
+                    if (!inPrefab)
+                        output.Append("# ").Append(scene.path == "" ? "(unsaved scene)" : scene.path)
+                            .Append(scene.isDirty ? " (unsaved changes)" : "").Append('\n');
+                    Print(scene.GetRootGameObjects().Select(o => o.transform), 0, "");
                 }
-                result = scenes;
             }
-            return new JObject { ["result"] = result, ["truncated"] = budget <= 0 };
+            if (budget <= 0) output.Append($"... stopped after {MaxObjects} objects. Pass path, name or component to narrow it down.\n");
+            return output.ToString();
         }
 
-        private static JArray Search(Transform[] roots, string filter, ref int budget)
+        private static void Tree(IEnumerable<Transform> siblings, int indent, int depth, StringBuilder output, ref int budget)
         {
-            var found = new JArray();
-            foreach (var t in roots.SelectMany(r => r.GetComponentsInChildren<Transform>(true)))
+            foreach (var (t, label) in Scenes.Labels(siblings))
             {
-                if (t.name.IndexOf(filter, System.StringComparison.OrdinalIgnoreCase) < 0) continue;
-                if (budget-- <= 0) break;
-                found.Add(new JObject { ["path"] = Scenes.PathOf(t), ["components"] = Components(t) });
+                if (budget-- <= 0) return;
+                output.Append(' ', indent * 2).Append(Line(t, label));
+                if (depth <= 1 && t.childCount > 0) output.Append($" (+{t.childCount} children)");
+                output.Append('\n');
+                if (depth > 1) Tree(t.Cast<Transform>(), indent + 1, depth - 1, output, ref budget);
             }
-            return found;
         }
 
-        private static JObject Describe(Transform t, int depth, ref int budget)
+        private static void Search(IEnumerable<Transform> siblings, string above, string name, string component,
+            StringBuilder output, ref int budget)
         {
-            budget--;
-            var json = new JObject { ["name"] = t.name };
-            if (!t.gameObject.activeSelf) json["active"] = false;
-            var components = Components(t);
-            if (components.Count > 0) json["components"] = components;
-            if (t.childCount == 0) return json;
-            if (depth <= 1)
+            foreach (var (t, label) in Scenes.Labels(siblings))
             {
-                json["childCount"] = t.childCount;
-                return json;
+                if ((name == null || t.name.IndexOf(name, StringComparison.OrdinalIgnoreCase) >= 0) &&
+                    (component == null || Scenes.FindComponent(t.gameObject, component) != null))
+                {
+                    if (budget-- <= 0) return;
+                    output.Append(Line(t, above + label)).Append('\n');
+                }
+                Search(t.Cast<Transform>(), above + label + "/", name, component, output, ref budget);
             }
-            var children = new JArray();
-            foreach (Transform child in t)
-            {
-                if (budget <= 0) break;
-                children.Add(Describe(child, depth - 1, ref budget));
-            }
-            json["children"] = children;
-            return json;
         }
 
-        private static JArray Components(Transform t) => new JArray(t.GetComponents<Component>()
-            .Where(c => !(c is Transform) || c is RectTransform)
-            .Select(c => c == null ? "(missing script)" : c.GetType().Name));
+        private static string Line(Transform t, string label)
+        {
+            var components = t.GetComponents<Component>().Where(c => !(c is Transform) || c is RectTransform)
+                .Select(c => c == null ? "(missing script)" : c.GetType().Name).ToArray();
+            return label + (t.gameObject.activeSelf ? "" : " (inactive)") +
+                   (components.Length == 0 ? "" : ": " + string.Join(", ", components));
+        }
 
         public static JToken Inspect(JObject p)
         {
-            var path = (string)p["path"];
+            if (p["asset"] != null) return AssetCommands.Inspect((string)p["asset"], (bool?)p["importer"] ?? false);
+            var prefab = (string)p["prefab"];
+            if (prefab != null) return SceneEditor.InPrefab(prefab, scene => InspectObject(p, scene));
+            return InspectObject(p, null);
+        }
+
+        private static JToken InspectObject(JObject p, Scene? scene)
+        {
             var only = (string)p["component"];
-            var o = Scenes.FindAnywhere(path) ?? Scenes.Require(Scenes.Get(null), path);
+            var o = Locate((string)p["path"], scene);
             var components = only != null ? new[] { Scenes.RequireComponent(o, only) } : o.GetComponents<Component>();
-            var prefab = PrefabUtility.GetCorrespondingObjectFromSource(o);
+            var source = PrefabUtility.GetCorrespondingObjectFromSource(o);
             return new JObject
             {
                 ["path"] = Scenes.PathOf(o.transform),
-                ["scene"] = o.scene.path,
+                ["scene"] = scene == null ? o.scene.path : (string)p["prefab"],
                 ["active"] = o.activeInHierarchy,
                 ["tag"] = o.tag,
                 ["layer"] = LayerMask.LayerToName(o.layer),
-                ["prefab"] = prefab == null ? null : AssetDatabase.GetAssetPath(prefab),
+                ["prefab"] = source == null ? null : AssetDatabase.GetAssetPath(source),
                 ["components"] = new JArray(components.Select(Describe)),
             };
         }
+
+        /// <summary>Without a scene, searches all that are open.</summary>
+        private static GameObject Locate(string path, Scene? scene) => scene == null
+            ? Scenes.FindAnywhere(path) ?? Scenes.Require(Scenes.Get(null), path)
+            : Scenes.Require(scene.Value, path);
 
         private static JObject Describe(Component component)
         {
@@ -112,14 +135,19 @@ namespace UnityMcp
                 json["worldPosition"] = Values.Json(t.position);
                 return json;
             }
-            var properties = new JObject();
-            using (var serialized = new SerializedObject(component))
+            json["properties"] = Properties(component);
+            return json;
+        }
+
+        public static JObject Properties(Object target)
+        {
+            var json = new JObject();
+            using (var serialized = new SerializedObject(target))
             {
                 var property = serialized.GetIterator();
                 for (var enter = true; property.NextVisible(enter); enter = false)
-                    if (property.name != "m_Script") properties[property.name] = Values.Read(property, 3);
+                    if (property.name != "m_Script") json[property.name] = Values.Read(property, 3);
             }
-            json["properties"] = properties;
             return json;
         }
     }

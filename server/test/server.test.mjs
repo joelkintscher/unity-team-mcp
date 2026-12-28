@@ -50,6 +50,42 @@ test("locks protect scene branches across sessions", async (t) => {
   assert.equal(unity.calls.at(-1).params.scene, "Assets/Main.unity");
 });
 
+test("prefabs and assets are protected by locks too", async (t) => {
+  const project = tempProject(t);
+  const unity = await fakeUnity(t, project, { edit: () => ({}), edit_assets: () => ({}), status: () => idle });
+  const { call } = await connect(t, project);
+  const { agent } = await call("team_join", { name: "art" });
+  await call("lock", { agent, action: "acquire", resources: ["Assets/Orc.prefab#Orc/Hand", "Assets/Art", "Assets/Data/Axe.asset"] });
+  const edit = (path) => call("unity_edit", { prefab: "Assets/Orc.prefab", ops: [{ op: "delete", path }] });
+  await assert.rejects(edit("Orc/Hand/Finger"), /locked by art-/);
+  await edit("Orc/Foot");
+  assert.equal(unity.calls.at(-1).params.prefab, "Assets/Orc.prefab");
+  const assets = (op) => call("unity_edit_assets", { ops: [op] });
+  await assert.rejects(assets({ op: "create_material", asset: "Assets/Art/New.mat" }), /locked by art-/);
+  await assert.rejects(assets({ op: "move", asset: "Assets/x.png", to: "Assets/Art/x.png" }), /locked by art-/);
+  await assert.rejects(assets({ op: "delete", asset: "Assets/Data" }), /locked by art-/);
+  await assets({ op: "copy", asset: "Assets/Data/Axe.asset", to: "Assets/Axe2.asset" });
+});
+
+test("task_next waits for work that others are about to free", async (t) => {
+  const project = tempProject(t);
+  const [one, two] = await Promise.all([connect(t, project), connect(t, project)]);
+  const { agent: a } = await one.call("team_join", { name: "a" });
+  const { agent: b } = await two.call("team_join", { name: "b" });
+  await one.call("task_plan", { tasks: [task("first"), task("second", { dependsOn: ["first"] })] });
+  await one.call("task_next", { agent: a });
+  const at_once = await two.call("task_next", { agent: b });
+  assert.equal(at_once.claimed, null);
+  const waiting = two.call("task_next", { agent: b, wait: 20 });
+  await new Promise((r) => setTimeout(r, 500));
+  await one.call("task_update", { agent: a, task: "first", status: "done", result: "ready" });
+  assert.equal((await waiting).claimed.id, "second");
+  const started = Date.now();
+  await two.call("task_update", { agent: b, task: "second", status: "done" });
+  assert.equal((await two.call("task_next", { agent: b, wait: 20 })).allDone, true);
+  assert.ok(Date.now() - started < 3000, "does not wait when everything is done");
+});
+
 test("compile waits through a script reload and reports errors", async (t) => {
   const project = tempProject(t);
   let state = idle;
@@ -140,7 +176,7 @@ test("without Unity the board works and Unity tools explain themselves", async (
   const { client, call } = await connect(t, tempProject(t));
   await call("team_join", { name: "a" });
   await assert.rejects(call("unity_status"), /editor is not running/);
-  assert.equal((await client.listTools()).tools.length, 18);
+  assert.equal((await client.listTools()).tools.length, 25);
   const prompt = await client.getPrompt({ name: "team", arguments: { goal: "a jump" } });
   assert.match(prompt.messages[0].content.text, /a jump/);
 });

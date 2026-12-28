@@ -5,11 +5,14 @@ An MCP server for Unity 6 that lets several AI agents work on one project at the
 - **Agent team:** a task board with dependencies, roles and handoffs. Its analysis shows what can run in parallel, how many agents are worth starting and where tasks collide.
 - **Locks down to scene branches:** two agents can work in the same scene, one on `Main.unity#Level`, the other on `Main.unity#Player`.
 - **Eyes:** screenshots of the game and the scene view, plus a four-sided view of single objects.
-- **Playtests:** play mode with simulated input, checks on game values, random input ("monkey"), console errors, frame rate and screenshots.
-- **Live dashboard:** agents, tasks, locks, playtest pictures and activity in the browser.
-- **Playtest gate:** tasks with `requiresPlaytest` can only be finished after a passing playtest.
+- **Playtests:** play mode with simulated input, checks on game values, random input ("monkey"), console errors, performance and screenshots. Tasks with `requiresPlaytest` can only be finished after a passing one.
+- **Review and undo per task:** every task records the files it changes. See its diff, or take back the whole task, even with the scene open.
+- **Safe changes:** edits to scenes and prefabs succeed or fail as a whole. Assets that are still used somewhere are not deleted.
+- **Project check:** missing scripts, broken references, pink materials, unassigned fields and more, in scenes and all prefabs.
+- **Extensible:** agents can write the editor tools they lack and call them.
+- **Dashboard:** progress, agents, tasks, playtest pictures and activity on one small page.
 
-> **Status:** The server has automated tests, including several processes in parallel, but against a simulated editor. The Unity package has only been compiled against Unity 2021 assemblies and has not yet run in a real Unity 6 editor.
+> **Status:** The Unity package compiles without warnings against Unity 6.0 and 6.3, the Input System, uGUI and the Test Framework. The automated tests run its real code, but in a small stand-in for the editor (`fake-editor`). It has **not yet run in a real Unity editor**. Screenshots, the Unity window and simulated input are the least tested parts.
 
 ## Installation
 
@@ -54,6 +57,14 @@ What can be locked:
 | `editor` | the editor itself; locked automatically during a playtest |
 
 If an agent makes no call for 20 minutes, its tasks and locks are released (change this with `UNITY_MCP_LEASE_MINUTES`).
+
+### Reviewing and undoing a task
+
+While a task is active, its resources are locked for others, so whatever changes there is its work. `task_changes` lists the files with a diff of the scripts. `task_undo` restores them, reloads open scenes and puts the task back on the board. The undone versions are kept.
+
+It refuses if other tasks build on the task or if someone else changed the same files. A scene is one file on disk: two tasks that worked in different branches of it at the same time cannot be undone separately.
+
+Only files among the task's resources are covered, up to 200 MB per task. This does not replace Git.
 
 ## Unity window
 
@@ -101,12 +112,15 @@ It searches the scripts under `Assets`, except `Editor` folders and packages.
 
 | Area | Tools |
 | --- | --- |
-| Team | `team_join`, `team_status`, `team_note`, `task_plan`, `task_next`, `task_update`, `task_clear`, `lock`, `dashboard` |
-| Look | `unity_status`, `unity_console`, `unity_hierarchy`, `unity_inspect`, `unity_screenshot` |
-| Change | `unity_edit`, `unity_open_scene`, `unity_compile` |
-| Test | `unity_playtest` |
+| Team | `team_join`, `team_status`, `team_note`, `lock`, `dashboard` |
+| Tasks | `task_plan`, `task_next`, `task_update`, `task_changes`, `task_undo`, `task_clear` |
+| Look | `unity_status`, `unity_console`, `unity_hierarchy`, `unity_inspect`, `unity_find_assets`, `unity_screenshot` |
+| Change | `unity_edit` (scenes and prefabs), `unity_edit_assets` (materials, ScriptableObjects, import settings, files), `unity_open_scene`, `unity_compile`, `unity_call` |
+| Test | `unity_playtest`, `unity_test` (Unity Test Framework), `unity_check` |
 
-`unity_edit` applies several changes as one unit: if one fails, all scene changes of the call are undone. Afterwards, Ctrl+Z undoes them.
+`unity_edit` applies several changes as one unit: if one fails, all changes of the call are undone. In a scene, Ctrl+Z takes back the whole call afterwards.
+
+`unity_call` runs a static method of the project's own scripts. That is how agents do what no tool covers, such as painting a tilemap or baking lighting: they write a method in an `Editor` folder, compile, and call it.
 
 ## Limitations
 
@@ -124,4 +138,10 @@ Agent ── stdio ── server (Node.js) ── HTTP on 127.0.0.1 ── unity
 
 The package only accepts local connections with a random token per editor session. The `.unity-mcp` folder excludes itself from Git.
 
-Tests: `cd server && npm test`
+### Tests
+
+```sh
+cd server && npm test
+```
+
+With the .NET 8 SDK installed, this also runs the Unity package in `fake-editor`: a small stand-in that has scenes, prefabs, assets, undo, play mode and script reloads, but no graphics. Without the SDK, those tests are skipped.

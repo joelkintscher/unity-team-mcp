@@ -67,6 +67,7 @@ namespace UnityMcp
         private static int firstFrame;
         private static float firstTime;
         private static float worstFrame;
+        private static PerformanceRecorder performance;
 
         static Playtest()
         {
@@ -80,10 +81,7 @@ namespace UnityMcp
         {
             EditorCommands.RequireEditMode();
             if (run != null && run.Phase != Phase.Finished) throw new CommandException("Another playtest is still running.");
-            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
-                throw new CommandException("Unity is still compiling. Call unity_compile and wait for its result first.");
-            if (EditorUtility.scriptCompilationFailed)
-                throw new CommandException("Scripts do not compile. Fix the errors that unity_compile reports first.");
+            EditorCommands.RequireCompiled();
             foreach (var step in (JArray)test["steps"]) RequireSupport((string)step["do"]);
 
             SceneAsset startScene = null;
@@ -191,6 +189,7 @@ namespace UnityMcp
             firstFrame = Time.frameCount;
             firstTime = Time.unscaledTime;
             worstFrame = 0;
+            performance = new PerformanceRecorder();
             failure = null;
             script = Script();
             if (Input == null) return;
@@ -202,6 +201,7 @@ namespace UnityMcp
         {
             EditorApplication.isPaused = false; // The console's "Error Pause" would stall the test.
             worstFrame = Mathf.Max(worstFrame, Time.unscaledDeltaTime);
+            performance.Sample();
             try
             {
                 if (failure == null && !(bool)run.Test["allowErrors"] && ConsoleLog.Since(run.ConsoleStart, 2).Count > 0)
@@ -246,8 +246,9 @@ namespace UnityMcp
                 Application.runInBackground = previousRunInBackground;
                 run.Report["steps"] = steps;
                 run.Report["seconds"] = Math.Round(seconds, 1);
-                run.Report["averageFps"] = seconds > 0 ? Math.Round((Time.frameCount - firstFrame) / seconds) : 0;
-                run.Report["worstFrameMs"] = Math.Round(worstFrame * 1000);
+                run.Report["performance"] = performance.Finish();
+                run.Report["performance"]["averageFps"] = seconds > 0 ? Math.Round((Time.frameCount - firstFrame) / seconds) : 0;
+                run.Report["performance"]["worstFrameMs"] = Math.Round(worstFrame * 1000);
                 run.Report["console"] = ConsoleLog.ToJson(ConsoleLog.Since(run.ConsoleStart, 1).Take(20));
             }
             steps = null;

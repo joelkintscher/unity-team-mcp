@@ -11,6 +11,8 @@ const transform = {
   scale: vec3.optional().describe("Local scale"),
 };
 
+const values = z.record(z.string(), z.unknown());
+
 export const editOp = z.discriminatedUnion("op", [
   z.object({
     op: z.literal("create"),
@@ -18,10 +20,14 @@ export const editOp = z.discriminatedUnion("op", [
     primitive: z.enum(["Cube", "Sphere", "Capsule", "Cylinder", "Plane", "Quad"]).optional(),
     prefab: z.string().optional().describe("Prefab asset to instantiate, e.g. Assets/Prefabs/Orc.prefab"),
     ...transform,
+    components: z
+      .record(z.string(), z.record(z.string(), z.unknown()))
+      .optional()
+      .describe('Components to add, with values as in "set", e.g. {"Rigidbody": {"m_Mass": 2}, "Player": {}}'),
   }),
   z.object({ op: z.literal("delete"), path }),
   z.object({ op: z.literal("rename"), path, name: z.string().min(1) }),
-  z.object({ op: z.literal("move"), path, parent: z.string().describe("New parent path, or empty for the scene root") }),
+  z.object({ op: z.literal("move"), path, parent: z.string().optional().describe("New parent; omit to move to the top level") }),
   z.object({ op: z.literal("transform"), path, ...transform }),
   z.object({
     op: z.literal("object"),
@@ -30,23 +36,55 @@ export const editOp = z.discriminatedUnion("op", [
     tag: z.string().optional(),
     layer: z.string().optional().describe("Layer name"),
   }),
-  z.object({ op: z.literal("add_component"), path, component: z.string() }),
+  z.object({ op: z.literal("add_component"), path, component: z.string(), values: values.optional().describe("As in \"set\"") }),
   z.object({ op: z.literal("remove_component"), path, component: z.string() }),
   z.object({
     op: z.literal("set"),
     path,
     component: z.string(),
-    values: z
-      .record(z.string(), z.unknown())
-      .describe(
-        'Serialized properties to set, named as in unity_inspect, e.g. {"m_Mass": 2, "waypoints.Array.size": 3}. ' +
-          'References: {"asset": "Assets/..."} or {"object": "hierarchy/path"} or null. Vectors and colors: arrays. Enums: names.',
-      ),
+    values: values.describe(
+      'Serialized properties to set, named as in unity_inspect, e.g. {"m_Mass": 2, "waypoints.Array.size": 3}. ' +
+        'References: {"asset": "Assets/..."} or {"object": "hierarchy/path"} or null. Vectors and colors: arrays. Enums: names.',
+    ),
   }),
   z.object({ op: z.literal("save_prefab"), path, asset: z.string().describe("Assets/... .prefab") }),
   z.object({ op: z.literal("save_scene"), asset: z.string().optional().describe("Required for a scene that was never saved") }),
 ]);
 export type EditOp = z.infer<typeof editOp>;
+
+const asset = z.string().describe("Path of the asset, e.g. Assets/Art/Stone.mat");
+
+export const assetOp = z.discriminatedUnion("op", [
+  z.object({
+    op: z.literal("create_material"),
+    asset,
+    shader: z.string().optional().describe("Default: the standard lit shader of the project's render pipeline"),
+    values: values.optional(),
+  }),
+  z.object({
+    op: z.literal("create_asset"),
+    asset,
+    type: z.string().describe("ScriptableObject type, e.g. WeaponData"),
+    values: values.optional(),
+  }),
+  z.object({
+    op: z.literal("set"),
+    asset,
+    importer: z.boolean().optional().describe('Set import settings instead, e.g. {"textureType": "Sprite", "spriteImportMode": "Single"}'),
+    values: values.describe(
+      'Named as in unity_inspect. Materials take shader properties and keywords: {"_BaseColor": [1, 0, 0], "_BaseMap": {"asset": ' +
+        '"Assets/a.png"}, "_EMISSION": true}; "color" and "mainTexture" work with every shader.',
+    ),
+  }),
+  z.object({ op: z.literal("copy"), asset, to: z.string() }),
+  z.object({ op: z.literal("move"), asset, to: z.string().describe("New path; also renames. References stay intact.") }),
+  z.object({
+    op: z.literal("delete"),
+    asset,
+    force: z.boolean().optional().describe("Delete even if other assets still use it"),
+  }),
+]);
+export type AssetOp = z.infer<typeof assetOp>;
 
 const check = {
   object: path,

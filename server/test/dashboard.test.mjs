@@ -19,7 +19,6 @@ test("the dashboard shows the shared state and is hosted once per project", asyn
     status: () => ({ playing: false }),
     playtest_start: () => true,
     playtest_status: () => ({ state: "finished", report: { passed: false, reason: "fell", images: [{ label: "End", image: "aGk=", mime: "image/jpeg" }] } }),
-    screenshot: () => ({ image: "aGk=", mime: "image/jpeg" }),
   });
   const [one, two] = await Promise.all([connect(t, project), connect(t, project)]);
   const other = await connect(t, tempProject(t));
@@ -41,7 +40,6 @@ test("the dashboard shows the shared state and is hosted once per project", asyn
   assert.deepEqual(state.playtests[0].report.images, ["End"]);
   assert.equal((await get(`${url}api/state`, { "if-none-match": first.headers.etag })).status, 304);
   assert.equal((await get(`${url}playtests/${run.id}/0.jpg`)).body, "jpg");
-  assert.equal((await get(`${url}api/view`)).body, "hi");
   assert.match((await get(url)).body, /<title>Unity MCP/);
 });
 

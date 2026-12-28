@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -12,8 +11,6 @@ namespace UnityMcp
     /// <summary>Finds scenes, objects and components by the names agents use.</summary>
     public static class Scenes
     {
-        private static readonly Regex Indexed = new Regex(@"^(.*)\[(\d+)\]$", RegexOptions.Singleline);
-
         public static IEnumerable<Scene> Open()
         {
             for (var i = 0; i < SceneManager.sceneCount; i++)
@@ -34,18 +31,34 @@ namespace UnityMcp
         /// <summary>"Level/Enemies/Orc[2]" is the third child named Orc.</summary>
         public static GameObject Find(Scene scene, string path)
         {
-            IEnumerable<Transform> level = scene.GetRootGameObjects().Select(o => o.transform);
-            Transform current = null;
-            foreach (var part in path.Split('/'))
+            var found = Find(scene.GetRootGameObjects().Select(o => o.transform), path);
+            return found == null ? null : found.gameObject;
+        }
+
+        private static Transform Find(IEnumerable<Transform> siblings, string path)
+        {
+            foreach (var (t, label) in Labels(siblings.Where(t => path.StartsWith(t.name, StringComparison.Ordinal))))
             {
-                var match = Indexed.Match(part);
-                var name = match.Success ? match.Groups[1].Value : part;
-                var index = match.Success ? int.Parse(match.Groups[2].Value) : 0;
-                current = level.Where(t => t.name == name).Skip(index).FirstOrDefault();
-                if (current == null) return null;
-                level = current.Cast<Transform>();
+                if (path == label || path == label + "[0]") return t;
+                // Goes on searching afterwards, because names may contain slashes.
+                if (!path.StartsWith(label + "/", StringComparison.Ordinal)) continue;
+                var found = Find(t.Cast<Transform>(), path.Substring(label.Length + 1));
+                if (found != null) return found;
             }
-            return current == null ? null : current.gameObject;
+            return null;
+        }
+
+        /// <summary>The name of each object as used in paths. A number tells siblings with the same name apart.</summary>
+        public static IEnumerable<(Transform, string)> Labels(IEnumerable<Transform> siblings)
+        {
+            var seen = new Dictionary<string, int>();
+            foreach (var t in siblings)
+            {
+                var name = t.name;
+                seen.TryGetValue(name, out var before);
+                seen[name] = before + 1;
+                yield return (t, before == 0 ? name : $"{name}[{before}]");
+            }
         }
 
         public static GameObject Require(Scene scene, string path)
@@ -84,12 +97,13 @@ namespace UnityMcp
 
         public static string PathOf(Transform t)
         {
+            // The root of a prefab asset belongs to no scene.
+            if (t.parent == null && !t.gameObject.scene.IsValid()) return t.name;
             var siblings = t.parent != null
                 ? t.parent.Cast<Transform>()
                 : t.gameObject.scene.GetRootGameObjects().Select(o => o.transform);
-            var index = siblings.TakeWhile(s => s != t).Count(s => s.name == t.name);
-            var name = index == 0 ? t.name : $"{t.name}[{index}]";
-            return t.parent == null ? name : PathOf(t.parent) + "/" + name;
+            var label = Labels(siblings).First(s => s.Item1 == t).Item2;
+            return t.parent == null ? label : PathOf(t.parent) + "/" + label;
         }
 
         public static Type ComponentType(string name)

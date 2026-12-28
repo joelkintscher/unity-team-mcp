@@ -7,9 +7,8 @@
 <style>
   :root {
     color-scheme: dark;
-    --bg: #121416;
-    --panel: #1a1d20;
-    --raised: #24282c;
+    --bg: #141618;
+    --raised: #1d2023;
     --line: #2d3237;
     --text: #eceeef;
     --muted: #98a1a9;
@@ -17,216 +16,100 @@
     --done: #6ac795;
     --failed: #ff8b7b;
     --warn: #ecb655;
-    --edge: #4d565e;
   }
-  * { box-sizing: border-box; scrollbar-color: #434a51 transparent; scrollbar-width: thin; }
-  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, sans-serif; }
-  h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
-  h1 { font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
-  h2 { font-size: 14px; font-weight: 600; }
-  h3 { font-size: 17px; font-weight: 600; }
-  button { font: inherit; color: inherit; }
-  :focus-visible { outline: 2px solid var(--active); outline-offset: 2px; }
-  .muted { color: var(--muted); }
-  .num { font-variant-numeric: tabular-nums; }
-  code { font: 12px/1.55 ui-monospace, "Cascadia Mono", Menlo, monospace; overflow-wrap: anywhere; }
-
-  header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; padding: 14px 24px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  #progress { display: flex; align-items: center; gap: 12px; flex: 1 1 220px; max-width: 460px; }
-  #bar { flex: 1; height: 8px; border-radius: 4px; background: var(--raised); display: flex; gap: 2px; overflow: hidden; }
-  #bar i { transition: width .5s; }
-  #unity { margin-left: auto; display: flex; align-items: center; gap: 9px; }
-  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--muted)); }
-  .live { animation: pulse 1.8s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: .35; } }
-  .banner { padding: 10px 24px; border-bottom: 1px solid var(--line); color: var(--c); background: color-mix(in srgb, var(--c) 9%, var(--panel)); white-space: pre-wrap; overflow-wrap: anywhere; }
-
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; padding: 20px 24px 40px; align-items: start; max-width: 1800px; margin: 0 auto; }
-  .col { display: grid; gap: 20px; min-width: 0; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 0; overflow: hidden; }
-  section > .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 16px; min-height: 48px; }
-  .empty { padding: 4px 16px 18px; color: var(--muted); }
-
-  .agent { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 100%; vertical-align: bottom; }
-  .agent i { flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; background: var(--c); color: #121416; font: 700 11px/1 system-ui, sans-serif; text-transform: uppercase; }
-  .agent span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-  #flow { position: relative; overflow: auto; max-height: 62vh; padding: 24px 20px; border-block: 1px solid var(--line); background: radial-gradient(circle, #2a2f34 1px, transparent 1.2px) 0 0 / 20px 20px var(--bg); background-attachment: local; }
-  #flow:last-child { border-bottom: 0; }
-  #graph { position: relative; display: flex; gap: 48px; width: max-content; min-width: 100%; padding-right: 20px; }
-  #graph svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-  #graph path { fill: none; stroke: var(--edge); stroke-width: 1.75; }
-  #graph path.done { stroke: color-mix(in srgb, var(--done) 55%, var(--bg)); }
-  #graph path.lit { stroke: var(--active); stroke-width: 2.25; }
-  .stage { display: flex; flex-direction: column; justify-content: center; gap: 14px; width: 204px; }
-  .task { position: relative; z-index: 1; display: block; width: 100%; text-align: left; padding: 11px 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); cursor: pointer; transition: border-color .15s; }
-  .task:hover { border-color: var(--muted); }
-  .task.active { border-color: color-mix(in srgb, var(--active) 45%, var(--line)); background: color-mix(in srgb, var(--active) 11%, var(--raised)); }
-  .task.failed { border-color: color-mix(in srgb, var(--failed) 45%, var(--line)); }
-  .task.done, .task.waiting { background: var(--panel); }
-  .task[aria-pressed=true] { border-color: var(--active); box-shadow: 0 0 0 1px var(--active); }
-  .task b { display: block; font-weight: 600; overflow-wrap: anywhere; }
-  .task.done b, .task.waiting b { font-weight: 500; color: var(--muted); }
-  .task .state { display: flex; align-items: center; gap: 7px; margin-top: 6px; color: var(--c); font-size: 13px; }
-  .task .agent { color: var(--text); margin-left: auto; }
-
-  #detail { padding: 18px 16px 20px; display: grid; gap: 14px; }
-  #detail p { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 75ch; }
-  #detail dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 7px 20px; }
-  #detail dt { color: var(--muted); }
-
-  #tests { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px 16px; padding: 4px 16px 18px; }
-  .test { min-width: 0; }
-  .frame { position: relative; margin-bottom: 9px; }
-  .shots { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; border-radius: 7px; background: var(--bg); aspect-ratio: 16 / 9; }
-  .shots a { flex: 0 0 100%; scroll-snap-align: start; }
-  .shots img { width: 100%; height: 100%; object-fit: contain; display: block; }
-  .shots span { margin: auto; color: var(--muted); }
-  .verdict { position: absolute; left: 8px; top: 8px; padding: 2px 9px; border-radius: 5px; background: var(--bg); color: var(--c); font-weight: 600; font-size: 13px; }
-  .test .by { display: flex; justify-content: space-between; gap: 10px; }
-  .test p { font-size: 13px; overflow-wrap: anywhere; }
-
-  #view img { display: block; width: 100%; }
-  .plain { border: 1px solid var(--line); background: var(--raised); border-radius: 7px; padding: 5px 13px; cursor: pointer; }
-  .plain:hover { border-color: var(--muted); }
-  .plain:disabled { opacity: .6; cursor: default; }
-
+  * { box-sizing: border-box; }
+  body { margin: 0 auto; max-width: 780px; padding: 28px 20px 60px; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+  h1, h2, p, ul, dl, dd { margin: 0; padding: 0; }
+  h1 { font-size: 21px; font-weight: 650; }
+  h2 { font-size: 15px; font-weight: 600; margin: 34px 0 8px; }
   ul { list-style: none; }
-  #agents li, #locks li, #events li { padding: 10px 16px; border-top: 1px solid var(--line); }
-  #agents .top { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; }
-  #agents time { font-weight: 400; flex: none; }
-  #agents .job { padding-left: 25px; overflow-wrap: anywhere; }
-  #locks .agent { font-size: 13px; margin-top: 3px; color: var(--muted); }
-  #events { max-height: 460px; overflow: auto; }
-  #events li { font-size: 13px; overflow-wrap: anywhere; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
-  #events .agent span { display: none; }
-  [hidden] { display: none !important; }
+  code { font: 13px/1.5 ui-monospace, "Cascadia Mono", Menlo, monospace; overflow-wrap: anywhere; }
+  :focus-visible { outline: 2px solid var(--active); outline-offset: 2px; border-radius: 3px; }
+  .muted { color: var(--muted); }
+  .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+  time { flex: none; margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 
-  @media (max-width: 860px) {
-    main { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
-    .col { gap: 12px; }
-    header { position: static; padding: 14px 16px; }
-    .banner { padding-inline: 16px; }
-    #unity { margin-left: 0; }
-  }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 20px; }
+  #unity { display: flex; align-items: center; gap: 8px; }
+  #bar { display: flex; gap: 2px; height: 6px; margin-top: 16px; border-radius: 3px; overflow: hidden; background: var(--line); }
+  #bar i { background: var(--c); transition: width .4s; }
+  #count { margin-top: 6px; color: var(--muted); font-size: 14px; }
+  .banner { margin-top: 14px; padding: 9px 13px; border-radius: 6px; color: var(--c); background: color-mix(in srgb, var(--c) 10%, var(--bg)); white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
+  .row .name { font-weight: 550; overflow-wrap: anywhere; }
+  li + li, .task + .task { border-top: 1px solid var(--line); }
+  .task summary { cursor: pointer; list-style: none; }
+  .task summary::-webkit-details-marker { display: none; }
+  .task summary:hover .name { text-decoration: underline; text-underline-offset: 3px; }
+  .task.done .name, .task.waiting .name { font-weight: 400; color: var(--muted); }
+  .state { margin-left: auto; flex: none; color: var(--c); font-size: 14px; text-align: right; }
+  .more { padding: 2px 0 14px 18px; display: grid; gap: 10px; }
+  .more p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .more dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; font-size: 14px; }
+  .more dt { color: var(--muted); }
+
+  #tests { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 18px 14px; }
+  #tests img, .noshot { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; background: var(--raised); }
+  .noshot { display: grid; place-items: center; color: var(--muted); }
+  #tests .row { padding: 7px 0 0; }
+  #tests p { font-size: 13.5px; overflow-wrap: anywhere; }
+  .verdict { color: var(--c); font-weight: 600; }
+  #events .row { padding: 5px 0; font-size: 14px; align-items: baseline; }
+  #events li + li { border: 0; }
+  #events span { overflow-wrap: anywhere; min-width: 0; }
 </style>
 </head>
 <body>
-<header>
-  <h1 id="project">Unity MCP</h1>
-  <div id="progress" hidden><div id="bar"></div><span id="count" class="num"></span></div>
-  <div id="unity" role="status"></div>
-</header>
+<header><h1 id="project">Unity MCP</h1><div id="unity" role="status"></div></header>
+<div id="progress" hidden><div id="bar"></div><p id="count"></p></div>
 <div id="banners"></div>
-<main>
-  <div class="col">
-    <section>
-      <div class="head"><h2>Tasks</h2><span id="summary" class="muted"></span></div>
-      <div id="flow" data-scroll><div id="graph"></div></div>
-      <div id="detail" hidden></div>
-    </section>
-    <section>
-      <div class="head"><h2>Playtests</h2></div>
-      <div id="playtests"></div>
-    </section>
-    <section id="view">
-      <div class="head"><h2>Game view</h2><button class="plain" id="shoot">Take picture</button></div>
-      <div id="shot"><p class="empty">Fetches a current picture of the main camera from Unity.</p></div>
-    </section>
-  </div>
-  <div class="col">
-    <section><div class="head"><h2>Agents</h2></div><ul id="agents"></ul></section>
-    <section><div class="head"><h2>Locks</h2></div><ul id="locks"></ul></section>
-    <section><div class="head"><h2>Activity</h2></div><ul id="events" data-scroll></ul></section>
-  </div>
-</main>
+<h2>Agents</h2><ul id="agents"></ul>
+<h2>Tasks</h2><div id="tasks"></div>
+<h2>Playtests</h2><div id="tests"></div>
+<h2>Activity</h2><ul id="events"></ul>
 <script>
 "use strict";
 const $ = (id) => document.getElementById(id);
 const STATUS = {
-  waiting: ["Waiting", "--muted"],
-  ready: ["Ready", "--warn"],
   active: ["Working", "--active"],
-  done: ["Done", "--done"],
+  ready: ["Ready", "--warn"],
   failed: ["Failed", "--failed"],
+  waiting: ["Waiting", "--muted"],
+  done: ["Done", "--done"],
 };
+const ORDER = Object.keys(STATUS);
+const open = new Set();
 let state;
-let selected = null;
 let offline = false;
 
-/** Builds an element. Text always goes through textContent, because agents write most of it. */
+/** Builds an element. Text always goes in as text, because agents write most of it. */
 function el(tag, props = {}, ...children) {
   const node = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
-    if (v === undefined || v === null || v === false) continue;
     if (k === "color") node.style.setProperty("--c", `var(${v})`);
-    else if (k === "onclick") node.onclick = v;
-    else node.setAttribute(k, v === true ? "" : v);
+    else if (v !== undefined && v !== false) node.setAttribute(k, v === true ? "" : v);
   }
-  node.append(...children.flat().filter((c) => c !== null && c !== undefined));
+  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
   return node;
 }
+const none = (text) => el("p", { class: "muted" }, text);
 
 function since(ms) {
   const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return "now";
+  if (s < 10) return "now";
+  if (s < 60) return `${s}s ago`;
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
-const ago = (ms) => el("time", { class: "muted num", "data-since": ms, datetime: new Date(ms).toISOString() }, since(ms));
+const ago = (ms) => el("time", { "data-since": ms }, since(ms));
+/** Without the random end that makes ids unique. */
+const short = (id) => id.replace(/-[0-9a-f]{6}$/, "");
 
-const AGENT_COLORS = ["#8fb8f0", "#f0a868", "#8fd0a0", "#e29ac4", "#d9c860", "#7fcfd2", "#b9a5ee", "#e8978a"];
-/** An agent's color and initial, the same everywhere on the page. The random end of the id stays in the tooltip. */
-function agentTag(id) {
-  const name = id.replace(/-[0-9a-f]{6}$/, "");
-  const index = state.agents.findIndex((a) => a.id === id);
-  const tag = el("span", { class: "agent", title: id }, el("i", { "aria-hidden": "true" }, name[0]), el("span", {}, name));
-  tag.style.setProperty("--c", AGENT_COLORS[Math.max(0, index) % AGENT_COLORS.length]);
-  return tag;
-}
-
-/** Playtest ids mean nothing to people. */
-const eventText = (text) => text.replace(/^playtest \S+ (passed|failed)$/, "playtest $1").replace(/^./, (c) => c.toUpperCase());
-
-function statusOf(task, byId) {
-  if (task.status !== "open") return task.status;
-  return task.dependsOn.every((d) => byId.get(d)?.status === "done") ? "ready" : "waiting";
-}
-
-/** Column of a task: one after the last task it depends on. */
-function stages(tasks, byId) {
-  const depth = new Map();
-  const of = (t) => {
-    if (!depth.has(t.id)) {
-      depth.set(t.id, 0);
-      depth.set(t.id, Math.max(0, ...t.dependsOn.filter((d) => byId.has(d)).map((d) => of(byId.get(d)) + 1)));
-    }
-    return depth.get(t.id);
-  };
-  const columns = [];
-  for (const t of tasks) (columns[of(t)] ??= []).push(t);
-  return columns;
-}
-
-function renderHeader(byId) {
-  $("project").textContent = state.project;
-  const total = state.tasks.length;
-  const count = (s) => state.tasks.filter((t) => t.status === s).length;
-  $("progress").hidden = !total;
-  $("count").textContent = `${count("done")} of ${total} done`;
-  $("bar").replaceChildren(
-    ...["done", "active", "failed"].map((s) => {
-      const part = el("i");
-      part.style.cssText = `width:${(count(s) / total) * 100}%;background:var(${STATUS[s][1]})`;
-      return part;
-    }),
-  );
-  const ready = state.tasks.filter((t) => statusOf(t, byId) === "ready").length;
-  $("summary").textContent = total ? `${count("active")} in progress, ${ready} ready` : "";
-
+function renderHeader(tasks) {
   const u = state.unity;
+  const count = (s) => tasks.filter((t) => t.state === s).length;
   const [text, color] = offline
     ? ["Dashboard offline", "--failed"]
     : !u.connected
@@ -238,181 +121,111 @@ function renderHeader(byId) {
           : u.playing
             ? ["Unity is playing", "--active"]
             : ["Unity ready", "--done"];
+  $("project").textContent = state.project;
   $("unity").replaceChildren(el("span", { class: "dot", color }), text);
-  document.title = total ? `${count("done")}/${total} · ${state.project}` : state.project;
+  $("progress").hidden = !tasks.length;
+  $("count").textContent = `${count("done")} of ${tasks.length} tasks done`;
+  $("bar").replaceChildren(
+    ...["done", "active", "failed"].map((s) => {
+      const part = el("i", { color: STATUS[s][1] });
+      part.style.width = `${(count(s) / tasks.length) * 100}%`;
+      return part;
+    }),
+  );
+  document.title = tasks.length ? `${count("done")}/${tasks.length} ${state.project}` : state.project;
 
   const banners = [];
-  if (offline) {
-    banners.push(["--failed", "Lost the dashboard server. The session that started it has probably ended. This is the last known state."]);
-  }
+  if (offline) banners.push(["--failed", "Lost the dashboard server. The session that started it has probably ended. This is the last known state."]);
   if (u.compileErrors?.length) banners.push(["--failed", u.compileErrors.slice(0, 5).join("\n")]);
-  if (u.connected && u.input?.playtestInput !== "ready" && u.input) {
-    const files = u.input.oldInputScripts.join(", ");
-    const more = u.input.oldInputScriptCount - u.input.oldInputScripts.length;
-    banners.push([
-      "--warn",
-      u.input.playtestInput === "unavailable"
-        ? "Playtests cannot simulate keys or mouse because the Input System is missing or not active."
-        : `These scripts use the old input system and do not notice simulated keys: ${files}${more > 0 ? ` and ${more} more` : ""}`,
-    ]);
-  }
+  if (u.input && u.input.playtestInput !== "ready") banners.push(["--warn", u.input.hint]);
   $("banners").replaceChildren(...banners.map(([color, text]) => el("div", { class: "banner", color }, text)));
 }
 
-function renderTasks(byId) {
-  const graph = $("graph");
-  if (!state.tasks.length) {
-    graph.replaceChildren(el("p", { class: "muted" }, "No tasks yet. As soon as an agent creates a plan, it appears here."));
-    selected = null;
-  } else {
-    graph.replaceChildren(
-      ...stages(state.tasks, byId).map((column) =>
-        el("div", { class: "stage" }, column.map((t) => {
-          const s = statusOf(t, byId);
-          return el(
-            "button",
-            {
-              class: `task ${s}`,
-              "data-key": `task-${t.id}`,
-              "data-task": t.id,
-              "aria-pressed": String(t.id === selected),
-              onclick: () => {
-                selected = selected === t.id ? null : t.id;
-                render();
-              },
-            },
-            el("b", {}, t.title),
-            el("span", { class: "state", color: STATUS[s][1] }, el("span", { class: s === "active" ? "dot live" : "dot" }), STATUS[s][0], t.assignee ? agentTag(t.assignee) : null),
-          );
-        })),
-      ),
-    );
-  }
-  drawEdges();
-  renderDetail(byId);
-}
-
-function drawEdges() {
-  const graph = $("graph");
-  graph.querySelector("svg")?.remove();
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("aria-hidden", "true");
-  const origin = graph.getBoundingClientRect();
-  const cards = new Map([...graph.querySelectorAll("[data-task]")].map((c) => [c.dataset.task, c.getBoundingClientRect()]));
-  for (const t of state.tasks) {
-    for (const d of t.dependsOn) {
-      const from = cards.get(d);
-      const to = cards.get(t.id);
-      if (!from || !to) continue;
-      const x1 = from.right - origin.left;
-      const y1 = from.top + from.height / 2 - origin.top;
-      const x2 = to.left - origin.left;
-      const y2 = to.top + to.height / 2 - origin.top;
-      const bend = 26;
-      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-      path.setAttribute("d", `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`);
-      const isDone = state.tasks.some((x) => x.id === d && x.status === "done");
-      if (t.id === selected || d === selected) path.setAttribute("class", "lit");
-      else if (isDone) path.setAttribute("class", "done");
-      svg.append(path);
-    }
-  }
-  graph.append(svg);
-}
-
-function renderDetail(byId) {
-  const t = byId.get(selected);
-  $("detail").hidden = !t;
-  if (!t) return;
-  const s = statusOf(t, byId);
-  const rows = [
-    ["ID", el("code", {}, t.id)],
-    ["Status", STATUS[s][0]],
-    t.assignee && ["Agent", agentTag(t.assignee)],
-    t.claimedAt && ["Started", ago(t.claimedAt)],
-    t.role && ["Role", t.role],
-    t.dependsOn.length && ["Builds on", t.dependsOn.map((d) => byId.get(d)?.title ?? d).join(", ")],
-    t.resources.length && ["Changes", el("span", {}, t.resources.map((r) => el("div", {}, el("code", {}, r))))],
-    t.requiresPlaytest && ["To finish", "needs a passing playtest"],
-  ].filter(Boolean);
-  $("detail").replaceChildren(
-    el("h3", {}, t.title),
-    el("p", {}, t.description),
-    el("dl", {}, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
-    ...(t.result ? [el("div", {}, el("h2", {}, "Result"), el("p", {}, t.result))] : []),
-  );
-}
-
-function renderPlaytests() {
-  if (!state.playtests.length) {
-    $("playtests").replaceChildren(el("p", { class: "empty" }, "No playtest has run yet."));
-    return;
-  }
-  const cards = state.playtests.map((p) => {
-    const r = p.report;
-    const images = r?.images ?? [];
-    const facts = [r?.seconds !== undefined && `${r.seconds} s`, r?.averageFps && `${r.averageFps} FPS`, images.length > 1 && `${images.length} pictures`];
-    return el(
-      "article",
-      { class: "test" },
-      el("div", { class: "frame" }, el(
-        "div",
-        { class: "shots", "data-scroll": true, id: `shots-${p.id}`, tabindex: images.length > 1 ? 0 : null },
-        images.length
-          ? images.map((label, i) =>
-              el("a", { href: `/playtests/${p.id}/${i}.jpg`, target: "_blank", title: label, "data-key": `shot-${p.id}-${i}` },
-                el("img", { src: `/playtests/${p.id}/${i}.jpg`, alt: label ?? `Picture ${i + 1}` })))
-          : el("span", {}, "No picture"),
-      ),
-        el("span", { class: "verdict", color: p.passed ? "--done" : "--failed" }, p.passed ? "Passed" : "Failed"),
-      ),
-      el("div", { class: "by" }, agentTag(p.agent), ago(p.finishedAt)),
-      r?.reason ? el("p", {}, r.reason) : null,
-      el("p", { class: "muted num" }, facts.filter(Boolean).join(", ")),
-    );
-  });
-  $("playtests").replaceChildren(el("div", { id: "tests" }, cards));
-}
-
-function renderSide(byId) {
-  const working = new Map(state.tasks.filter((t) => t.status === "active").map((t) => [t.assignee, t]));
+function renderAgents(tasks) {
+  const working = new Map(tasks.filter((t) => t.state === "active").map((t) => [t.assignee, t.title]));
   const present = state.agents.filter((a) => working.has(a.id) || Date.now() - a.lastSeen < state.leaseMs);
   $("agents").replaceChildren(
-    ...(present.length
-      ? present.map((a) => {
-          const task = working.get(a.id);
-          return el(
-            "li",
-            {},
-            el("div", { class: "top" }, agentTag(a.id), ago(a.lastSeen)),
-            el("div", { class: task ? "job" : "job muted" }, task ? task.title : "No task"),
-          );
-        })
-      : [el("li", { class: "muted" }, "No agent is active right now.")]),
+    ...present.map((a) =>
+      el("li", { class: "row" },
+        el("span", { class: "dot", color: working.has(a.id) ? "--active" : "--muted" }),
+        el("span", { class: "name", title: a.id }, short(a.id)),
+        el("span", { class: "muted" }, working.get(a.id) ?? "no task"),
+        ago(a.lastSeen))),
   );
-  $("locks").replaceChildren(
-    ...(state.locks.length
-      ? state.locks.map((l) => el("li", {}, el("code", {}, l.resource), el("div", {}, agentTag(l.agent))))
-      : [el("li", { class: "muted" }, "Nothing is locked.")]),
+  if (!present.length) $("agents").append(none("No agent is active right now."));
+}
+
+function renderTasks(tasks) {
+  const titles = new Map(tasks.map((t) => [t.id, t.title]));
+  const sorted = tasks.toSorted((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
+  $("tasks").replaceChildren(
+    ...sorted.map((t) => {
+      const [label, color] = STATUS[t.state];
+      const files = t.changes?.filter((c) => !c.file.endsWith(".meta")) ?? [];
+      const rows = [
+        t.dependsOn.length && ["Builds on", t.dependsOn.map((d) => titles.get(d) ?? d).join(", ")],
+        t.resources.length && ["Resources", t.resources.map((r) => el("div", {}, el("code", {}, r)))],
+        files.length && ["Changed", files.map((c) => el("div", {}, el("code", {}, c.file), el("span", { class: "muted" }, ` ${c.change}`)))],
+        t.requiresPlaytest && t.state !== "done" && ["To finish", "needs a passing playtest"],
+      ].filter(Boolean);
+      const node = el("details", { class: `task ${t.state}`, open: open.has(t.id) },
+        el("summary", { class: "row", "data-key": t.id },
+          el("span", { class: "dot", color }),
+          el("span", { class: "name" }, t.title),
+          el("span", { class: "state", color }, t.assignee && t.state !== "done" ? `${label}, ${short(t.assignee)}` : label)),
+        el("div", { class: "more" },
+          el("p", {}, t.description),
+          rows.length > 0 && el("dl", {}, rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])),
+          t.result && el("p", {}, el("span", { class: "muted" }, "Result: "), t.result)));
+      node.ontoggle = () => (node.open ? open.add(t.id) : open.delete(t.id));
+      return node;
+    }),
   );
+  if (!tasks.length) $("tasks").append(none("No tasks yet. They appear as soon as an agent makes a plan."));
+}
+
+function renderTests() {
+  $("tests").replaceChildren(
+    ...state.playtests.map((p) => {
+      const last = (p.report?.images?.length ?? 0) - 1;
+      const src = `/playtests/${p.id}/${last}.jpg`;
+      return el("article", {},
+        last >= 0
+          ? el("a", { href: src, target: "_blank", "data-key": p.id }, el("img", { src, alt: p.report.images[last] ?? "Playtest" }))
+          : el("div", { class: "noshot" }, "No picture"),
+        el("div", { class: "row" },
+          el("span", { class: "verdict", color: p.passed ? "--done" : "--failed" }, p.passed ? "Passed" : "Failed"),
+          el("span", { class: "muted" }, short(p.agent)),
+          ago(p.finishedAt)),
+        p.report?.reason && el("p", {}, p.report.reason));
+    }),
+  );
+  if (!state.playtests.length) $("tests").append(none("No playtest has run yet."));
+}
+
+function renderEvents() {
   $("events").replaceChildren(
-    ...(state.events.length
-      ? state.events.map((e) => el("li", {}, e.agent ? agentTag(e.agent) : el("span"), el("span", {}, eventText(e.text)), ago(e.at)))
-      : [el("li", { class: "muted" }, "Nothing has happened yet.")]),
+    ...state.events.map((e) =>
+      el("li", { class: "row" },
+        el("span", {}, e.agent && el("span", { class: "muted" }, `${short(e.agent)} `), e.text.replace(/^playtest \S+ /, "playtest ")),
+        ago(e.at))),
   );
+  if (!state.events.length) $("events").append(none("Nothing has happened yet."));
 }
 
 function render() {
   if (!state) return;
-  // Rebuilding must not steal the focus or scroll position.
-  const focus = document.activeElement?.dataset?.key;
-  const scrolls = [...document.querySelectorAll("[data-scroll]")].map((n) => [n.id, n.scrollLeft, n.scrollTop]);
-  const byId = new Map(state.tasks.map((t) => [t.id, t]));
-  renderHeader(byId);
-  renderTasks(byId);
-  renderPlaytests();
-  renderSide(byId);
-  for (const [id, x, y] of scrolls) $(id)?.scrollTo({ left: x, top: y, behavior: "instant" });
+  const status = new Map(state.tasks.map((t) => [t.id, t.status]));
+  const tasks = state.tasks.map((t) => ({
+    ...t,
+    state: t.status !== "open" ? t.status : t.dependsOn.every((d) => status.get(d) === "done") ? "ready" : "waiting",
+  }));
+  const focus = document.activeElement?.dataset?.key; // Rebuilding must not steal the focus.
+  renderHeader(tasks);
+  renderAgents(tasks);
+  renderTasks(tasks);
+  renderTests();
+  renderEvents();
   if (focus) document.querySelector(`[data-key="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
 }
 
@@ -439,29 +252,9 @@ async function poll() {
   setTimeout(poll, 1000);
 }
 poll();
-
 setInterval(() => {
   for (const t of document.querySelectorAll("[data-since]")) t.textContent = since(Number(t.dataset.since));
-}, 10_000);
-new ResizeObserver(() => state && drawEdges()).observe($("flow"));
-
-$("shoot").onclick = async () => {
-  const button = $("shoot");
-  button.disabled = true;
-  button.textContent = "Taking picture…";
-  try {
-    const res = await fetch("/api/view");
-    if (!res.ok) throw new Error(await res.text());
-    const url = URL.createObjectURL(await res.blob());
-    const old = $("shot").querySelector("img")?.src;
-    $("shot").replaceChildren(el("img", { src: url, alt: "Current game view" }));
-    if (old) URL.revokeObjectURL(old);
-  } catch (e) {
-    $("shot").replaceChildren(el("p", { class: "empty" }, `No picture: ${e.message}`));
-  }
-  button.disabled = false;
-  button.textContent = "Take picture";
-};
+}, 5000);
 </script>
 </body>
 </html>

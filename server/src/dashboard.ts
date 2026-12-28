@@ -5,11 +5,19 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Board } from "./board.js";
 import { UnityBridge } from "./bridge.js";
+import type { History } from "./history.js";
 
 /** Tried in order, so that the address usually stays the same and an open page reconnects by itself. */
 const PORTS = Array.from({ length: 10 }, (_, i) => 7420 + i);
 const PAGE = fileURLToPath(new URL("../public/dashboard.html", import.meta.url));
 const UNITY_REFRESH_MS = 2000;
+
+interface Sources {
+  project: string;
+  dir: string;
+  board: Board;
+  history: History;
+}
 
 /** Read-only web page about one project's team. Any server process can host it, since the state is shared. */
 export class Dashboard {
@@ -18,13 +26,9 @@ export class Dashboard {
   private unityCheckedAt = 0;
   private unityCheck: Promise<void> | undefined;
 
-  private constructor(
-    private readonly project: string,
-    private readonly dir: string,
-    private readonly board: Board,
-  ) {
+  private constructor(private readonly from: Sources) {
     // Never waits for a reload: the page should say that Unity is away instead.
-    this.unity = new UnityBridge(dir, 0);
+    this.unity = new UnityBridge(from.dir, 0);
   }
 
   /**
@@ -32,13 +36,11 @@ export class Dashboard {
    * A background dashboard does not keep the process alive.
    */
   static async start(
-    project: string,
-    dir: string,
-    board: Board,
-    opts: { background: boolean; ports?: number[] },
+    from: Sources,
+    opts: { background: boolean },
   ): Promise<{ url: string; server?: Server }> {
-    const dashboard = new Dashboard(project, dir, board);
-    for (const port of opts.ports ?? PORTS) {
+    const dashboard = new Dashboard(from);
+    for (const port of PORTS) {
       const server = createServer((req, res) => {
         dashboard.handle(req, res, port).catch((e: Error) => {
           if (!res.headersSent) res.writeHead(500, { "content-type": "text/plain" });
@@ -53,7 +55,7 @@ export class Dashboard {
         }
         return { url, server };
       }
-      if ((await projectAt(url)) === project) return { url };
+      if ((await projectAt(url)) === from.project) return { url };
     }
     throw new Error("No free port for the dashboard between 7420 and 7429.");
   }
@@ -77,23 +79,16 @@ export class Dashboard {
       res.setHeader("cache-control", "no-cache");
       res.setHeader(
         "content-security-policy",
-        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'",
+        "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'",
       );
       res.end(readFileSync(PAGE));
     } else if (path === "/api/project") {
-      sendJson(req, res, { project: this.project });
+      sendJson(req, res, { project: this.from.project });
     } else if (path === "/api/state") {
       sendJson(req, res, await this.state());
-    } else if (path === "/api/view") {
-      try {
-        const shot = await this.unity.call<{ image: string; mime: string }>("screenshot", { view: "game", size: 1280, observer: true }, { timeoutMs: 15_000 });
-        res.writeHead(200, { "content-type": shot.mime, "cache-control": "no-store" }).end(Buffer.from(shot.image, "base64"));
-      } catch (e) {
-        res.writeHead(503, { "content-type": "text/plain; charset=utf-8" }).end((e as Error).message);
-      }
     } else {
       const image = /^\/playtests\/([\w-]+)\/(\d+)\.jpg$/.exec(path);
-      const data = image && read(join(this.dir, "playtests", image[1]!, `${image[2]}.jpg`));
+      const data = image && read(join(this.from.dir, "playtests", image[1]!, `${image[2]}.jpg`));
       if (data) res.writeHead(200, { "content-type": "image/jpeg", "cache-control": "max-age=86400" }).end(data);
       else res.writeHead(404).end();
     }
@@ -105,13 +100,19 @@ export class Dashboard {
       // Only the very first request waits; a busy editor must not freeze the page.
       if (!this.unityCheckedAt) await this.unityCheck;
     }
-    const board = this.board.snapshot();
+    const { board, history, project, dir } = this.from;
+    const state = board.snapshot();
     return {
-      project: basename(this.project),
+      project: basename(project),
       unity: this.unityState,
-      ...board,
-      playtests: board.playtests.map((p) => {
-        const report = read(join(this.dir, "playtests", p.id, "report.json"));
+      ...state,
+      tasks: state.tasks.map((t) => ({
+        ...t,
+        // While a task runs this would mean hashing its files every second.
+        changes: t.status === "done" || t.status === "failed" ? history.changes(t.id, t.resources) : null,
+      })),
+      playtests: state.playtests.map((p) => {
+        const report = read(join(dir, "playtests", p.id, "report.json"));
         return { ...p, report: report ? JSON.parse(report.toString("utf8")) : null };
       }),
     };

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -20,6 +21,29 @@ namespace UnityMcp
         {
             var n = Numbers(value, 3);
             return new Vector3(n[0], n[1], n[2]);
+        }
+
+        /// <summary>From [r, g, b], [r, g, b, a] or "#rrggbb".</summary>
+        public static Color Color(JToken value)
+        {
+            if (value.Type == JTokenType.String)
+                return ColorUtility.TryParseHtmlString((string)value, out var parsed) ? parsed : throw new FormatException();
+            var n = Numbers(value, value.Count() == 3 ? 3 : 4);
+            return new Color(n[0], n[1], n[2], n.Length == 4 ? n[3] : 1);
+        }
+
+        /// <summary>Whether an exception means that a JSON value has the wrong type.</summary>
+        public static bool IsMismatch(Exception e) =>
+            e is FormatException || e is ArgumentException || e is InvalidCastException || e is OverflowException || e is JsonException;
+
+        /// <summary>For parameters and properties in C#, where serialization is not involved.</summary>
+        public static object Convert(JToken value, Type type)
+        {
+            if (type.IsEnum && value.Type == JTokenType.String) return Enum.Parse(type, (string)value, true);
+            if (type == typeof(Vector2)) return new Vector2(Numbers(value, 2)[0], Numbers(value, 2)[1]);
+            if (type == typeof(Vector3)) return Vector3(value);
+            if (type == typeof(Color)) return Color(value);
+            return value.ToObject(type);
         }
 
         public static JToken Read(SerializedProperty p, int depth)
@@ -92,7 +116,7 @@ namespace UnityMcp
             {
                 Assign(p, value);
             }
-            catch (Exception e) when (e is FormatException || e is ArgumentException || e is InvalidCastException || e is OverflowException)
+            catch (Exception e) when (IsMismatch(e))
             {
                 throw new CommandException($"{value} does not fit {p.propertyPath} ({p.type}).");
             }
@@ -135,14 +159,7 @@ namespace UnityMcp
                     p.enumValueIndex = index;
                     return;
                 case SerializedPropertyType.Color:
-                    if (value.Type == JTokenType.String)
-                    {
-                        if (!ColorUtility.TryParseHtmlString((string)value, out var parsed)) throw new FormatException();
-                        p.colorValue = parsed;
-                        return;
-                    }
-                    n = Numbers(value, ((JArray)value).Count == 3 ? 3 : 4);
-                    p.colorValue = new Color(n[0], n[1], n[2], n.Length == 4 ? n[3] : 1);
+                    p.colorValue = Color(value);
                     return;
                 case SerializedPropertyType.Vector2:
                     n = Numbers(value, 2);
@@ -264,7 +281,7 @@ namespace UnityMcp
                 yield return child;
         }
 
-        private static float[] Numbers(JToken value, int count)
+        public static float[] Numbers(JToken value, int count)
         {
             var numbers = (value as JArray)?.Select(x => (float)x).ToArray();
             if (numbers == null || numbers.Length != count) throw new FormatException();

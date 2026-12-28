@@ -1,0 +1,93 @@
+using System;
+using System.Linq;
+using System.Reflection;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using UnityEditor.Compilation;
+
+namespace UnityMcp
+{
+    /// <summary>Runs static methods of the project's own scripts, so that agents can write the editor tools they lack.</summary>
+    internal static class MethodCaller
+    {
+        public static JToken Call(JObject p)
+        {
+            EditorCommands.RequireEditMode();
+            var name = (string)p["method"] ?? "";
+            var args = (JArray)p["args"] ?? new JArray();
+            var dot = name.LastIndexOf('.');
+            if (dot <= 0) throw new CommandException("Pass the method as Namespace.Type.Method.");
+            var typeName = name.Substring(0, dot);
+            var methodName = name.Substring(dot + 1);
+
+            // Only what is compiled from this project, not Unity or .NET.
+            var own = CompilationPipeline.GetAssemblies()
+                .Where(a => a.sourceFiles.Any(f => f.StartsWith("Assets/"))).Select(a => a.name).ToArray();
+            var types = AppDomain.CurrentDomain.GetAssemblies().Where(a => own.Contains(a.GetName().Name))
+                .Select(a => a.GetType(typeName)).Where(t => t != null).ToArray();
+            if (types.Length == 0)
+                throw new CommandException($"There is no type \"{typeName}\" in the project's scripts. Is it compiled? See unity_compile.");
+            var methods = types[0].GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(m => m.Name == methodName && !m.IsGenericMethod).ToArray();
+            if (methods.Length == 0) throw new CommandException($"{typeName} has no static method \"{methodName}\".");
+            var method = methods.FirstOrDefault(m => Accepts(m, args.Count)) ??
+                         throw new CommandException($"{methodName} takes ({Signature(methods[0])}), not {args.Count} argument(s).");
+
+            var parameters = method.GetParameters();
+            var values = parameters.Select((parameter, i) =>
+            {
+                if (i >= args.Count) return parameter.DefaultValue;
+                try
+                {
+                    return Values.Convert(args[i], parameter.ParameterType);
+                }
+                catch (Exception e) when (Values.IsMismatch(e))
+                {
+                    throw new CommandException($"{args[i]} does not fit {parameter.ParameterType.Name} {parameter.Name}.");
+                }
+            }).ToArray();
+
+            var start = ConsoleLog.LastSeq;
+            object result;
+            try
+            {
+                result = method.Invoke(null, values);
+            }
+            catch (TargetInvocationException e)
+            {
+                var inner = e.InnerException ?? e;
+                throw new CommandException($"{name} threw {inner.GetType().Name}: {inner.Message}\n{inner.StackTrace}");
+            }
+            return new JObject
+            {
+                ["returned"] = Json(result),
+                ["log"] = ConsoleLog.ToJson(ConsoleLog.Since(start, 0).Take(50)),
+            };
+        }
+
+        private static bool Accepts(MethodInfo method, int count)
+        {
+            var parameters = method.GetParameters();
+            return count <= parameters.Length && parameters.Skip(count).All(p => p.IsOptional);
+        }
+
+        private static string Signature(MethodInfo method) =>
+            string.Join(", ", method.GetParameters().Select(p => $"{p.ParameterType.Name} {p.Name}"));
+
+        private static JToken Json(object value)
+        {
+            if (value == null) return JValue.CreateNull();
+            // Unity objects cannot be serialized as a whole.
+            if (value is UnityEngine.Object o) return o == null ? "null" : $"{o.name} ({o.GetType().Name})";
+            if (value.GetType().Namespace?.StartsWith("Unity") ?? false) return value.ToString();
+            try
+            {
+                return JToken.FromObject(value);
+            }
+            catch (JsonException)
+            {
+                return value.ToString();
+            }
+        }
+    }
+}

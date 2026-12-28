@@ -36,7 +36,13 @@ interface Lock {
 
 export type ClaimResult =
   | { claimed: Task; handoffs: { task: string; title: string; result: string | null }[] }
-  | { claimed: null; reason: string; allDone: boolean };
+  | {
+      claimed: null;
+      reason: string;
+      allDone: boolean;
+      /** Whether others are still working, so that something may become available. */
+      othersActive: boolean;
+    };
 
 /**
  * Shared state of the agent team. Every MCP client starts its own server process, so the state lives in a
@@ -168,17 +174,23 @@ export class Board {
         return { claimed: this.tasks().find((x) => x.id === t.id)!, handoffs: handoffs(t) };
       }
 
-      if (reasons.length) return { claimed: null, reason: reasons.join("; "), allDone: false };
       const active = tasks.filter((t) => t.status === "active");
+      const none = (reason: string, allDone: boolean): ClaimResult => ({
+        claimed: null,
+        reason,
+        allDone,
+        othersActive: active.length > 0,
+      });
+      if (reasons.length) return none(reasons.join("; "), false);
       const failed = tasks.filter((t) => t.status === "failed");
       if (active.length || failed.length) {
         const parts = [
           ...active.map((t) => `${t.id}: active (${t.assignee})`),
           ...failed.map((t) => `${t.id}: failed (${t.result ?? "no details"})`),
         ];
-        return { claimed: null, reason: `No open tasks. ${parts.join("; ")}`, allDone: false };
+        return none(`No open tasks. ${parts.join("; ")}`, false);
       }
-      return { claimed: null, reason: tasks.length ? "All tasks are done." : "The board is empty.", allDone: true };
+      return none(tasks.length ? "All tasks are done." : "The board is empty.", true);
     });
   }
 
@@ -212,6 +224,35 @@ export class Board {
       this.db.prepare("DELETE FROM locks WHERE task = ?").run(taskId);
       this.log(agent, `${status === "open" ? "reopened" : status} ${taskId}${result ? `: ${result}` : ""}`);
       return this.tasks().find((t) => t.id === taskId)!;
+    });
+  }
+
+  task(id: string): Task {
+    const task = this.tx(() => this.tasks().find((t) => t.id === id), "DEFERRED");
+    if (!task) throw new Error(`Unknown task "${id}".`);
+    return task;
+  }
+
+  /** All tasks but this one. */
+  others(id: string): Task[] {
+    return this.tx(() => this.tasks(), "DEFERRED").filter((t) => t.id !== id);
+  }
+
+  /** Throws unless the agent may undo this task's work now. */
+  assertUndoable(agent: string, id: string) {
+    const task = this.task(id);
+    if (task.status === "active" && task.assignee !== agent) throw new Error(`Task "${id}" belongs to ${task.assignee}.`);
+    const built = this.others(id).filter((t) => t.dependsOn.includes(id) && (t.status === "active" || t.status === "done"));
+    if (built.length) throw new Error(`Other tasks build on "${id}": ${built.map((t) => t.id).join(", ")}. Undo them first.`);
+  }
+
+  /** Puts a task whose work was undone back on the board. */
+  reopen(agent: string, id: string) {
+    this.tx(() => {
+      this.touch(agent);
+      this.db.prepare("UPDATE tasks SET status = 'open', assignee = NULL, claimed_at = NULL, result = NULL WHERE id = ?").run(id);
+      this.db.prepare("DELETE FROM locks WHERE task = ?").run(id);
+      this.log(agent, `undid ${id}`);
     });
   }
 
@@ -288,17 +329,17 @@ export class Board {
         tasks: this.tasks(),
         locks: this.locks(),
         playtests: this.db
-          .prepare("SELECT id, agent, passed, finished_at AS finishedAt FROM playtests ORDER BY finished_at DESC, rowid DESC LIMIT 12")
+          .prepare("SELECT id, agent, passed, finished_at AS finishedAt FROM playtests ORDER BY finished_at DESC, rowid DESC LIMIT 6")
           .all()
           .map((p) => ({ id: p.id as string, agent: p.agent as string, passed: p.passed === 1, finishedAt: p.finishedAt as number })),
-        events: this.db.prepare("SELECT seq, at, agent, text FROM events ORDER BY seq DESC LIMIT 60").all(),
+        events: this.db.prepare("SELECT seq, at, agent, text FROM events ORDER BY seq DESC LIMIT 30").all(),
       }),
       "DEFERRED",
     );
   }
 
-  /** Removes finished tasks that nothing unfinished depends on, or everything. */
-  clear(everything: boolean): number {
+  /** Removes finished tasks that nothing unfinished depends on, or everything. Returns the removed ids. */
+  clear(everything: boolean): string[] {
     return this.tx(() => {
       const tasks = this.tasks();
       const needed = new Set(tasks.filter((t) => t.status !== "done").flatMap((t) => t.dependsOn));
@@ -315,7 +356,7 @@ export class Board {
           .prepare("UPDATE tasks SET depends_on = ? WHERE id = ?")
           .run(JSON.stringify(t.dependsOn.filter((d) => !gone.has(d))), t.id);
       }
-      return drop.length;
+      return [...gone];
     });
   }
 

@@ -61,13 +61,22 @@ namespace UnityMcp
                 ["refresh"] = EditorCommands.Refresh,
                 ["console"] = ConsoleLog.Read,
                 ["open_scene"] = EditorCommands.OpenScene,
+                ["reload_scenes"] = EditorCommands.ReloadScenes,
                 ["hierarchy"] = SceneReader.Hierarchy,
                 ["inspect"] = SceneReader.Inspect,
                 ["edit"] = SceneEditor.Edit,
+                ["find_assets"] = AssetCommands.Find,
+                ["asset_usages"] = AssetCommands.Usages,
+                ["edit_assets"] = AssetCommands.Edit,
+                ["check"] = HealthCheck.Run,
+                ["call"] = MethodCaller.Call,
                 ["screenshot"] = Screenshots.Take,
                 ["playtest_start"] = Playtest.Start,
                 ["playtest_status"] = Playtest.Status,
                 ["playtest_stop"] = Playtest.Stop,
+                ["tests_start"] = TestRuns.Start,
+                ["tests_status"] = TestRuns.Status,
+                ["tests_stop"] = TestRuns.Stop,
             };
 
         private static HttpListener listener;

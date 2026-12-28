@@ -15,8 +15,62 @@ namespace UnityMcp
         public static JToken Edit(JObject p)
         {
             EditorCommands.RequireEditMode();
-            var scene = Scenes.Get((string)p["scene"]);
             var ops = (JArray)p["ops"];
+            return p["prefab"] != null ? EditPrefab((string)p["prefab"], ops) : EditScene(Scenes.Get((string)p["scene"]), ops);
+        }
+
+        /// <summary>Loads a prefab on its own, without showing it in the editor.</summary>
+        public static JToken InPrefab(string path, Func<Scene, JToken> work)
+        {
+            path = EditorCommands.AssetPath(path, ".prefab");
+            if (!File.Exists(path)) throw new CommandException($"There is no prefab at \"{path}\".");
+            var root = PrefabUtility.LoadPrefabContents(path);
+            try
+            {
+                return work(root.scene);
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        private static JToken EditPrefab(string path, JArray ops)
+        {
+            var stage = PrefabStageUtility.GetCurrentPrefabStage();
+            if (stage != null && stage.assetPath == path && stage.scene.isDirty)
+                throw new CommandException($"The user has unsaved changes in {path}. Ask them to save or close it.");
+            return InPrefab(path, scene =>
+            {
+                var root = scene.GetRootGameObjects()[0];
+                var group = StartUndoGroup();
+                try
+                {
+                    var results = ApplyAll(ops, op =>
+                    {
+                        var kind = (string)op["op"];
+                        if (kind.StartsWith("save_")) throw new CommandException("A prefab is saved automatically.");
+                        if ((kind == "delete" || kind == "rename") && Scenes.Find(scene, (string)op["path"]) == root)
+                            throw new CommandException("The root object of a prefab lives and is named as its file. Use unity_edit_assets to delete or move it.");
+                        var result = Apply(scene, op);
+                        if (scene.rootCount != 1)
+                            throw new CommandException($"Everything in this prefab must be below \"{root.name}\".");
+                        return result;
+                    });
+                    PrefabUtility.SaveAsPrefabAsset(root, path, out var saved);
+                    if (!saved) throw new CommandException($"Could not save {path}.");
+                    return new JObject { ["prefab"] = path, ["results"] = results };
+                }
+                finally
+                {
+                    // The loaded copy goes away, so its undo steps must not stay behind.
+                    Revert(group);
+                }
+            });
+        }
+
+        private static JToken EditScene(Scene scene, JArray ops)
+        {
 
             // Files cannot be undone, so nothing that can still fail may follow a save.
             var saving = false;
@@ -27,27 +81,51 @@ namespace UnityMcp
                 saving = isSave;
             }
 
-            Undo.IncrementCurrentGroup();
-            Undo.SetCurrentGroupName(UndoName);
-            var group = Undo.GetCurrentGroup();
+            var group = StartUndoGroup();
+            JArray results;
+            try
+            {
+                results = ApplyAll(ops, op => Apply(scene, op));
+            }
+            catch (CommandException)
+            {
+                Revert(group);
+                throw;
+            }
+            Undo.CollapseUndoOperations(group);
+            if (!saving) EditorSceneManager.MarkSceneDirty(scene);
+            return new JObject { ["scene"] = scene.path, ["results"] = results };
+        }
+
+        private static JArray ApplyAll(JArray ops, Func<JObject, JToken> apply)
+        {
             var results = new JArray();
             for (var i = 0; i < ops.Count; i++)
             {
                 try
                 {
-                    results.Add(Apply(scene, (JObject)ops[i]));
+                    results.Add(apply((JObject)ops[i]));
                 }
                 catch (Exception e)
                 {
-                    Undo.FlushUndoRecordObjects();
-                    Undo.RevertAllDownToGroup(group);
                     var reason = e is CommandException ? e.Message : $"{e.GetType().Name}: {e.Message}";
-                    throw new CommandException($"ops[{i}] ({ops[i]["op"]}): {reason} All scene changes of this call were undone.");
+                    throw new CommandException($"ops[{i}] ({ops[i]["op"]}): {reason} All changes of this call were undone.");
                 }
             }
-            Undo.CollapseUndoOperations(group);
-            if (!saving) EditorSceneManager.MarkSceneDirty(scene);
-            return new JObject { ["scene"] = scene.path, ["results"] = results };
+            return results;
+        }
+
+        private static int StartUndoGroup()
+        {
+            Undo.IncrementCurrentGroup();
+            Undo.SetCurrentGroupName(UndoName);
+            return Undo.GetCurrentGroup();
+        }
+
+        private static void Revert(int group)
+        {
+            Undo.FlushUndoRecordObjects();
+            Undo.RevertAllDownToGroup(group);
         }
 
         private static JToken Apply(Scene scene, JObject op)
@@ -92,8 +170,7 @@ namespace UnityMcp
                     }
                     break;
                 case "add_component":
-                    var added = Undo.AddComponent(o, Scenes.ComponentType((string)op["component"]));
-                    if (added == null) throw new CommandException("Unity did not allow adding this component.");
+                    var added = AddComponent(o, (string)op["component"], op["values"] as JObject);
                     return $"{Scenes.PathOf(o.transform)}: {added.GetType().Name}";
                 case "remove_component":
                     var removed = Scenes.RequireComponent(o, (string)op["component"]);
@@ -102,12 +179,7 @@ namespace UnityMcp
                     if (removed != null) throw new CommandException("Another component still requires it.");
                     return "removed";
                 case "set":
-                    using (var serialized = new SerializedObject(Scenes.RequireComponent(o, (string)op["component"])))
-                    {
-                        foreach (var value in (JObject)op["values"])
-                            Values.Write(Values.Find(serialized, value.Key), value.Value);
-                        serialized.ApplyModifiedProperties();
-                    }
+                    SetValues(Scenes.RequireComponent(o, (string)op["component"]), (JObject)op["values"]);
                     break;
                 case "save_prefab":
                     var asset = EditorCommands.AssetPath((string)op["asset"], ".prefab");
@@ -155,7 +227,32 @@ namespace UnityMcp
             o.name = name;
             if (parent != null) o.transform.SetParent(parent, false);
             Place(o.transform, op);
+            if (op["components"] is JObject components)
+                foreach (var component in components)
+                {
+                    // A prefab or primitive may bring it along already.
+                    var present = Scenes.FindComponent(o, component.Key);
+                    if (present != null) SetValues(present, (JObject)component.Value);
+                    else AddComponent(o, component.Key, (JObject)component.Value);
+                }
             return Scenes.PathOf(o.transform);
+        }
+
+        private static Component AddComponent(GameObject o, string type, JObject values)
+        {
+            var added = Undo.AddComponent(o, Scenes.ComponentType(type));
+            if (added == null) throw new CommandException($"Unity did not allow adding {type}.");
+            if (values != null) SetValues(added, values);
+            return added;
+        }
+
+        private static void SetValues(Component component, JObject values)
+        {
+            using (var serialized = new SerializedObject(component))
+            {
+                foreach (var value in values) Values.Write(Values.Find(serialized, value.Key), value.Value);
+                serialized.ApplyModifiedProperties();
+            }
         }
 
         private static void Place(Transform t, JObject op)

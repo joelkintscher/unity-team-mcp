@@ -49,6 +49,17 @@ export class UnityBridge {
     }
   }
 
+  /** Whether an editor with the plugin has this project open. */
+  isRunning(): boolean {
+    try {
+      this.endpoint();
+      return true;
+    } catch (e) {
+      if (e instanceof UnityError) return false;
+      throw e;
+    }
+  }
+
   private endpoint(): Endpoint {
     let endpoint: Endpoint;
     try {
