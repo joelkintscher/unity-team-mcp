@@ -49,6 +49,13 @@ namespace UnityMcp
                 seq = entry.Seq;
             }
             Application.logMessageReceivedThreaded += Add;
+            // When the game ends, Unity stops passing messages on, although Add is still registered.
+            EditorApplication.playModeStateChanged += state =>
+            {
+                if (state != PlayModeStateChange.EnteredEditMode) return;
+                Application.logMessageReceivedThreaded -= Add;
+                Application.logMessageReceivedThreaded += Add;
+            };
             AssemblyReloadEvents.beforeAssemblyReload += () =>
             {
                 lock (Gate) SessionState.SetString(Key, JsonConvert.SerializeObject(Entries));
