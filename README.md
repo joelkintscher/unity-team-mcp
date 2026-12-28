@@ -9,7 +9,8 @@ An MCP server for Unity 6 that lets several AI agents work on one project at the
 - **Review and undo per task:** every task records the files it changes. See its diff, or take back the whole task, even with the scene open.
 - **Safe changes:** edits to scenes and prefabs succeed or fail as a whole. Assets that are still used somewhere are not deleted.
 - **Project check:** missing scripts, broken references, pink materials, unassigned fields and more, in scenes and all prefabs.
-- **Extensible:** agents can write the editor tools they lack and call them.
+- **Open-ended:** where no tool fits, agents run C# in the editor or in the running game, without a file in the project. Tested examples cover terrain, animator controllers, NavMesh, lighting, tilemaps, UI, builds and more.
+- **Performance:** a playtest can name the scripts that cost the most time and garbage per frame.
 - **Dashboard:** progress, agents, tasks, playtest pictures and activity on one small page.
 
 > **Status:** Tested in the real editor of Unity 6.6 (6000.6.12f1) on Windows, with the Input System, uGUI, URP and the Test Framework, also while Unity is in the background. On macOS and Linux, only the server has been tested.
@@ -116,12 +117,14 @@ It searches the scripts under `Assets`, except `Editor` folders and packages.
 | Team | `team_join`, `team_status`, `team_note`, `lock`, `dashboard` |
 | Tasks | `task_plan`, `task_next`, `task_update`, `task_changes`, `task_undo`, `task_clear` |
 | Look | `unity_status`, `unity_console`, `unity_hierarchy`, `unity_inspect`, `unity_find_assets`, `unity_screenshot` |
-| Change | `unity_edit` (scenes and prefabs), `unity_edit_assets` (materials, ScriptableObjects, import settings, files), `unity_open_scene`, `unity_compile`, `unity_code`, `unity_call` |
+| Change | `unity_edit` (scenes and prefabs), `unity_edit_assets` (materials, ScriptableObjects, import settings, files), `unity_open_scene`, `unity_compile`, `unity_code`, `unity_examples`, `unity_call` |
 | Test | `unity_playtest`, `unity_test` (Unity Test Framework), `unity_check` |
 
 `unity_edit` applies several changes as one unit: if one fails, all changes of the call are undone. In a scene, Ctrl+Z takes back the whole call afterwards.
 
-`unity_code` runs C# statements in the editor. That is how agents do what no tool covers, such as shaping terrain, building an animator controller or baking lighting. It leaves no file in the project and needs no script reload. The code can do whatever an editor script can, so let your client ask before it runs if you want to see it first.
+`unity_code` runs C# statements in the editor. That is how agents do what no tool covers, such as shaping terrain, building an animator controller or baking lighting. It leaves no file in the project and needs no script reload, can `await` slow things such as package requests, and takes back what it recorded with Undo if it throws (unless it used `await`, since you may have changed something meanwhile). Compile errors come with hints, because Unity's API changes between versions. The code can do whatever an editor script can, so let your client ask before it runs if you want to see it first.
+
+`unity_examples` returns code for `unity_code` that the tests run in a real editor. To add a topic, put a file into `server/examples`; its first line is the summary.
 
 `unity_call` runs a static method of the project's own scripts, such as a build script.
 

@@ -1,9 +1,18 @@
 {
   "dependencies": {
     "com.joelkintscher.unity-mcp": "file:../../unity-package",
+    "com.unity.ai.navigation": "2.0.17",
     "com.unity.inputsystem": "1.20.1",
-    "com.unity.modules.physics": "1.0.0",
     "com.unity.test-framework": "1.8.0",
-    "com.unity.ugui": "2.6.0"
+    "com.unity.ugui": "2.6.0",
+    "com.unity.modules.ai": "1.0.0",
+    "com.unity.modules.animation": "1.0.0",
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.particlesystem": "1.0.0",
+    "com.unity.modules.physics": "1.0.0",
+    "com.unity.modules.physics2d": "1.0.0",
+    "com.unity.modules.terrain": "1.0.0",
+    "com.unity.modules.terrainphysics": "1.0.0",
+    "com.unity.modules.tilemap": "1.0.0"
   }
 }

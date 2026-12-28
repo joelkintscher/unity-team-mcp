@@ -7,12 +7,14 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { after, before, describe, it as test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { examples } from "../dist/examples.js";
 import { isOpen } from "../dist/project.js";
 import { connect } from "./helpers.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TEST_PROJECT = join(HERE, "..", "..", "test-project");
 const PROJECT = process.env.UNITY_PROJECT_PATH || (isOpen(join(TEST_PROJECT, ".unity-mcp")) ? TEST_PROJECT : undefined);
+const isTestProject = PROJECT === TEST_PROJECT;
 const FIXTURES = join(HERE, "fixtures");
 const ROOT = "Assets/UnityTeamTest";
 const SCENE = `${ROOT}/Main.unity`;
@@ -258,10 +260,103 @@ describe("the package in a real editor", { skip: PROJECT ? false : "needs test-p
     assert.equal((await run("new GameObject(\"x\").name = \"FromCode\";")).returned, null);
     assert.match(await u.tree(), /FromCode/);
     await run("Object.DestroyImmediate(GameObject.Find(\"FromCode\"));");
-    await assert.rejects(run("var a = 1;\nreturn a + missing;"), /nothing was run:\s+line 2: CS0103: .*missing/);
+    await assert.rejects(run("var a = 1;\nreturn a + missing;"), /nothing was run:\s+code, line 2: CS0103: .*missing/);
     await assert.rejects(run("int[] none = null;\n\nreturn none.Length;"), /threw NullReferenceException[^]*code:3/);
     assert.equal((await run("return 1 + 1;")).returned, 2);
     await u.edit({ op: "save_scene" });
+  });
+
+  test("code can wait, and what it recorded is undone when it fails", async () => {
+    const run = (code) => u.call("unity_code", { code });
+    const waited = await run(`await System.Threading.Tasks.Task.Delay(300);
+      Debug.Log("waited");
+      return System.Threading.Thread.CurrentThread.ManagedThreadId;`);
+    assert.deepEqual([waited.returned, waited.log[0].message], [1, "waited"], "goes on in the main thread, also in the background");
+    await assert.rejects(run("await System.Threading.Tasks.Task.Yield();\nthrow new Exception(\"late\");"), /threw Exception: late[^]*code:2/);
+    await assert.rejects(run(`Undo.RegisterCreatedObjectUndo(new GameObject("Half"), "x"); throw new Exception("stop");`), /stop/);
+    assert.doesNotMatch(await u.tree(), /Half/);
+    await u.edit({ op: "save_scene" });
+  });
+
+  test("compile errors of code come with hints", async () => {
+    const error = (await u.call("unity_code", { code: "// comment\nusing UnityEngine.AI;\nnew Mesh().Triangles = null;\nnew Regex(\"a\");" }).catch((e) => e)).message;
+    assert.match(error, /line 3: CS1061: .*Hint: Mesh has triangles/);
+    assert.match(error, /line 4: CS0246: .*Hint: it is in System\.Text\.RegularExpressions/);
+  });
+
+  test("the console is still read after the game has ended", async () => {
+    await u.call("unity_playtest", { steps: [{ do: "wait", seconds: 0.2 }] });
+    const { log } = await u.call("unity_code", { code: "Debug.LogWarning(\"after the game\");" });
+    assert.deepEqual(log.map((e) => e.message), ["after the game"]);
+  });
+
+  test("code runs in the game, and the profiler names the slow scripts", async () => {
+    const steps = [
+      { do: "code", code: "var o = new GameObject(\"Slow\", typeof(TeamTestSlow)); await Awaitable.NextFrameAsync(); return o.name;" },
+      { do: "wait", seconds: 1 },
+      { do: "code", code: "return Time.time > 1000;" },
+    ];
+    const report = json(await u.raw("unity_playtest", { steps, profile: true }));
+    assert.equal(report.passed, false);
+    assert.equal(report.reason, "The code returned false.");
+    assert.deepEqual(report.steps.map((s) => s.returned), ["Slow", undefined, false]);
+    const [slowest] = report.performance.hotspots.scripts;
+    assert.equal(slowest.name, "TeamTestSlow.Update()");
+    assert.ok(slowest.msPerFrame > 0.5 && slowest.garbageKbPerFrame > 5, JSON.stringify(slowest));
+    await assert.rejects(u.call("unity_playtest", { steps: [{ do: "wait", seconds: 1 }, { do: "code", code: "x" }] }), /step 2, line 1/);
+    assert.equal((await u.call("unity_status")).playing, false, "code that does not compile does not even start the game");
+  });
+
+  // project-settings and build change the project beyond the test folder, so they are only compiled.
+  test("the examples work", { skip: isTestProject ? false : "needs the packages of test-project" }, async (t) => {
+    const scene = `${ROOT}/Examples.unity`;
+    await u.call("unity_open_scene", { scene, create: true, replace: true });
+    const run = (code) => u.call("unity_code", { code: code.replaceAll("Assets/Examples", `${ROOT}/Examples`) });
+    await run(`Directory.CreateDirectory("Assets/Examples");
+      foreach (var name in new[] { "Tree", "Grass" })
+      {
+          var o = GameObject.CreatePrimitive(PrimitiveType.Quad);
+          var material = new Material(o.GetComponent<Renderer>().sharedMaterial.shader) { enableInstancing = true };
+          AssetDatabase.CreateAsset(material, $"Assets/Examples/{name}.mat");
+          o.GetComponent<Renderer>().sharedMaterial = material;
+          Object.DestroyImmediate(o.GetComponent<Collider>());
+          PrefabUtility.SaveAsPrefabAsset(o, $"Assets/Examples/{name}.prefab");
+          Object.DestroyImmediate(o);
+      }`);
+    const COMPILED = "compiled";
+    const expected = {
+      terrain: (r) => r.layers === 2 && r.center > 1,
+      "terrain-plants": (r) => r.trees > 100 && r.grass > 1000,
+      "place-objects": (r) => r.placed > 10,
+      animator: (r) => r.start === "Move" && r.states.length === 2 && r.layers === 2,
+      "animation-clip": (r) => r.isLooping && r.curves === 2 && r.events === 1,
+      navmesh: (r) => r.path === "PathComplete" && r.corners > 2,
+      lighting: (r) => r.probes === 18,
+      particles: (r) => r.particleCount > 5,
+      ui: (r) => r.listeners === 1,
+      tilemap: (r) => r.tiles === 16,
+      "prefab-variants": (r) => r.type === "Variant" && r.changes[0] === "BoxCollider" && r.added === 1 && !r.left && r.inherited,
+      "input-actions": (r) => r.actions.join() === "Move,Jump" && r.bindings === 8,
+      textures: (r) => r.length === 1,
+      lod: (r) => r.lodCount === 3,
+      "heavy-assets": (r) => r.meshes.length > 3 && r.renderers > 10,
+      packages: (r) => r.state === "installed already",
+      "project-settings": (r) => r === COMPILED,
+      build: (r) => r === COMPILED,
+    };
+    assert.deepEqual([...examples.keys()].sort(), Object.keys(expected).sort());
+    for (const [topic, holds] of Object.entries(expected)) {
+      await t.test(topic, async () => {
+        const { code: example } = examples.get(topic);
+        const compileOnly = topic === "project-settings" || topic === "build";
+        const code = compileOnly ? example.replace(/^(?!\/\/|using |\s*$)/m, `if (DateTime.Now.Year > 0) return "${COMPILED}";\n`) : example;
+        const { returned, log } = await run(code);
+        assert.ok(holds(returned), JSON.stringify(returned));
+        assert.deepEqual(log.filter((e) => e.level === "error"), []);
+      });
+    }
+    await u.call("unity_edit", { scene, ops: [{ op: "save_scene" }] });
+    await u.call("unity_open_scene", { scene: SCENE, replace: true });
   });
 
   test("a scene changed on disk is loaded again instead of blocking the editor", async () => {

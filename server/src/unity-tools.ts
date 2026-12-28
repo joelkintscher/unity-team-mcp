@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { z } from "zod";
 import { agentOptional, ctx, progress, text, withImages, type Extra, type Image, type Server } from "./context.js";
+import { examples } from "./examples.js";
 import { EDITOR, sceneObject } from "./resources.js";
 import { assetOp, editOp, playStep, type AssetOp, type EditOp } from "./schemas.js";
 
@@ -332,9 +333,9 @@ export function registerUnityTools(server: Server) {
         "Run C# statements in the editor and return their result, without a file in the project and without a script reload. For " +
         "everything the other tools do not cover: terrain, tilemaps, animator controllers, lighting, NavMesh, importers, questions " +
         "about many objects at once. All of the editor API and the project's public types are available. `return` a value to see " +
-        "it; Debug.Log output is included. It changes the project directly: use Undo, EditorUtility.SetDirty and " +
-        "EditorSceneManager.MarkSceneDirty as in any editor script, and lock what you change. Prefer unity_edit and " +
-        "unity_edit_assets where they suffice; they check locks and undo failed changes.",
+        "it; Debug.Log output is included. `await` works, e.g. for package requests or baking. It changes the project directly: use " +
+        "Undo, EditorUtility.SetDirty and EditorSceneManager.MarkSceneDirty as in any editor script, and lock what you change. If it " +
+        "throws, what it recorded with Undo is taken back, except in code with await. Prefer unity_edit and unity_edit_assets where they suffice.",
       inputSchema: {
         agent: agentOptional,
         code: z.string().max(100_000).describe(
@@ -344,6 +345,21 @@ export function registerUnityTools(server: Server) {
       annotations: { destructiveHint: true },
     },
     ({ agent, code, timeout }, extra) => runInEditor(agent, "code", { code }, timeout, extra),
+  );
+
+  server.registerTool(
+    "unity_examples",
+    {
+      description:
+        "Get C# code for unity_code that is tested with this version and avoids the usual traps. Adapt it to the task: names, " +
+        "sizes, assets. Worth a look before the first time you do one of these:\n" +
+        [...examples].map(([topic, { summary }]) => `- ${topic}: ${summary}`).join("\n"),
+      inputSchema: { topics: z.array(z.enum([...examples.keys()] as [string, ...string[]])).min(1).max(4) },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ topics }) => ({
+      content: topics.map((topic) => ({ type: "text" as const, text: `// ${topic}\n${examples.get(topic)!.code}` })),
+    }),
   );
 
   /** Runs code of the project or of the agent while nobody else uses the editor. */
@@ -401,6 +417,8 @@ export function registerUnityTools(server: Server) {
         steps: z.array(playStep).min(1),
         scene: z.string().optional().describe("Scene to start in; default is what is open"),
         allowErrors: z.boolean().default(false).describe("Do not fail on console errors"),
+        profile: z.boolean().default(false).describe(
+          "Also report which scripts and engine parts cost the most time and garbage per frame. Slows the game down a little"),
         timeout: z.number().int().min(5).max(600).default(120).describe("Seconds for the whole test"),
       },
     },
