@@ -117,6 +117,11 @@ export const playStep = z.discriminatedUnion("do", [
   z.object({ do: z.literal("click_ui"), object: path.describe("uGUI element, e.g. Canvas/StartButton") }),
   z.object({ do: z.literal("screenshot"), label: z.string().optional() }),
   z.object({
+    do: z.literal("code"),
+    code: z.string().max(100_000).describe(
+      "C# statements as in unity_code, run in the game. The step reports what they return and fails if they throw or return false"),
+  }),
+  z.object({
     do: z.literal("monkey"),
     seconds,
     keys: z.array(key).min(1).describe("Keys to press at random"),

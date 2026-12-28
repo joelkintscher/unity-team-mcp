@@ -1,7 +1,6 @@
 using System;
 using System.Linq;
 using System.Reflection;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEditor.Compilation;
 
@@ -10,7 +9,7 @@ namespace UnityMcp
     /// <summary>Runs static methods of the project's own scripts, so that agents can write the editor tools they lack.</summary>
     internal static class MethodCaller
     {
-        public static JToken Call(JObject p)
+        public static object Call(JObject p)
         {
             EditorCommands.RequireEditMode();
             var name = (string)p["method"] ?? "";
@@ -47,30 +46,7 @@ namespace UnityMcp
                 }
             }).ToArray();
 
-            return Invoke(name, () => method.Invoke(null, values));
-        }
-
-        /// <summary>Runs something by reflection and reports its result and what it logged.</summary>
-        public static JObject Invoke(string name, Func<object> run)
-        {
-            var start = ConsoleLog.LastSeq;
-            object result;
-            try
-            {
-                result = run();
-            }
-            catch (TargetInvocationException e)
-            {
-                var inner = e.InnerException ?? e;
-                // Without the lines of this very call.
-                var stack = (inner.StackTrace ?? "").Split('\n').Where(l => !l.Contains("System.Reflection.RuntimeMethodInfo"));
-                throw new CommandException($"{name} threw {inner.GetType().Name}: {inner.Message}\n{string.Join("\n", stack).Trim()}");
-            }
-            return new JObject
-            {
-                ["returned"] = Json(result),
-                ["log"] = ConsoleLog.ToJson(ConsoleLog.Since(start, 0).Take(50)),
-            };
+            return new Invocation(name, method, values).Answer();
         }
 
         public static System.Collections.Generic.IEnumerable<System.Reflection.Assembly> LoadedAssemblies() =>
@@ -86,23 +62,7 @@ namespace UnityMcp
             return count <= parameters.Length && parameters.Skip(count).All(p => p.IsOptional);
         }
 
-        private static string Signature(MethodInfo method) =>
+        public static string Signature(MethodInfo method) =>
             string.Join(", ", method.GetParameters().Select(p => $"{p.ParameterType.Name} {p.Name}"));
-
-        private static JToken Json(object value)
-        {
-            if (value == null) return JValue.CreateNull();
-            // Unity objects cannot be serialized as a whole.
-            if (value is UnityEngine.Object o) return o == null ? "null" : $"{o.name} ({o.GetType().Name})";
-            if (value.GetType().Namespace?.StartsWith("Unity") ?? false) return value.ToString();
-            try
-            {
-                return JToken.FromObject(value);
-            }
-            catch (JsonException)
-            {
-                return value.ToString();
-            }
-        }
     }
 }

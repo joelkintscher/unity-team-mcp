@@ -17,6 +17,8 @@ namespace UnityMcp
     /// </summary>
     internal static class CodeRunner
     {
+        private const string ClassName = "UnityMcpCode";
+
         private static readonly string[] Usings =
         {
             "using System;", "using System.Collections.Generic;", "using System.IO;", "using System.Linq;",
@@ -24,52 +26,99 @@ namespace UnityMcp
             "using Object = UnityEngine.Object;", "using Random = UnityEngine.Random;",
         };
 
-        // Matches "using A.B;", "using static A.B;" and "using X = A.B;", but not "using var x = ...;".
-        private static readonly Regex Using = new Regex(@"\G\s*(using\s+(?:static\s+)?[\w.]+(?:\s*=\s*[\w.<>, ]+)?\s*;)");
+        // Matches "using A.B;", "using static A.B;" and "using X = A.B;", also after comments, but not "using var x = ...;".
+        private static readonly Regex Using = new Regex(@"\G(?:\s+|//[^\n]*|/\*[\s\S]*?\*/)*(using\s+(?:static\s+)?[\w.]+(?:\s*=\s*[\w.<>, ]+)?\s*;)");
+
+        private static readonly Regex Await = new Regex(@"\bawait\b");
+
+        /// <summary>Snippets that are being compiled into a library, each into a method of its own.</summary>
+        public class Compilation
+        {
+            private readonly string library;
+            private readonly Process compiler;
+            private readonly System.Threading.Tasks.Task<string> output;
+
+            /// <summary>Errors and exceptions name the snippets like the given labels.</summary>
+            public Compilation(params (string Label, string Code)[] snippets)
+            {
+                var name = "UnityMcpCode_" + Guid.NewGuid().ToString("N");
+                var dir = Path.GetFullPath(Path.Combine("Temp", name));
+                Directory.CreateDirectory(dir);
+                library = Path.Combine(dir, name + ".dll");
+                var files = snippets.Select((_, i) => $"{i}.cs").ToArray();
+                for (var i = 0; i < files.Length; i++)
+                    File.WriteAllText(Path.Combine(dir, files[i]), Wrap(i, snippets[i].Label, snippets[i].Code));
+                File.WriteAllLines(Path.Combine(dir, "code.rsp"), Options(library).Concat(files));
+                compiler = StartCompiler(dir);
+                output = compiler.StandardOutput.ReadToEndAsync();
+            }
+
+            /// <summary>Returns the path of the library, or null while the compiler is at work.</summary>
+            public string Poll()
+            {
+                if (!output.IsCompleted || !compiler.HasExited) return null;
+                var failed = compiler.ExitCode != 0;
+                compiler.Dispose();
+                if (!failed) return library;
+                Delete(library);
+                throw new CommandException("The code does not compile, so nothing was run:\n" + Errors(output.Result));
+            }
+        }
 
         public static object Run(JObject p)
         {
             EditorCommands.RequireEditMode();
-            var code = ((string)p["code"] ?? "").Replace("\r\n", "\n");
-            if (code.Trim() == "") throw new CommandException("Pass the C# statements to run as code.");
-
-            var name = "UnityMcpCode_" + Guid.NewGuid().ToString("N");
-            var dir = Path.GetFullPath(Path.Combine("Temp", name));
-            Directory.CreateDirectory(dir);
-            var library = Path.Combine(dir, name + ".dll");
-            File.WriteAllText(Path.Combine(dir, "code.cs"), Wrap(code));
-            File.WriteAllLines(Path.Combine(dir, "code.rsp"), Options(library));
-
-            var compiler = StartCompiler(dir);
-            var output = compiler.StandardOutput.ReadToEndAsync();
-            return new Pending
+            var compilation = new Compilation(("code", (string)p["code"]));
+            Invocation running = null;
+            var pending = new Pending();
+            pending.Poll = () =>
             {
-                Poll = () =>
+                if (running != null) return running.IsDone ? running.Report : null;
+                var library = compilation.Poll();
+                if (library == null) return null;
+                var method = Load(library)[0];
+                Delete(library);
+                EditorCommands.RequireEditMode(); // The user may have pressed Play meanwhile.
+
+                pending.Running = true;
+                var group = SceneEditor.StartUndoGroup();
+                running = new Invocation("The code", method);
+                // Later, the user may have changed something as well, which must not be undone.
+                if (!running.IsDone) return null;
+                try
                 {
-                    if (!output.IsCompleted || !compiler.HasExited) return null;
-                    try
-                    {
-                        var failed = compiler.ExitCode != 0;
-                        compiler.Dispose();
-                        if (failed) throw new CommandException("The code does not compile, so nothing was run:\n" + Errors(output.Result));
-                        EditorCommands.RequireEditMode(); // The user may have pressed Play meanwhile.
-                        var run = Load(library).GetType("UnityMcpCode").GetMethod("Run");
-                        return MethodCaller.Invoke("The code", () => run.Invoke(null, null));
-                    }
-                    catch (CommandException e)
-                    {
-                        throw new CommandException(e.Message.Replace(dir + Path.DirectorySeparatorChar, ""));
-                    }
-                    finally
-                    {
-                        Directory.Delete(dir, true);
-                    }
-                },
+                    var report = running.Report;
+                    Undo.CollapseUndoOperations(group);
+                    return report;
+                }
+                catch (CommandException)
+                {
+                    SceneEditor.Revert(group);
+                    throw;
+                }
             };
+            return pending;
         }
 
-        private static string Wrap(string code)
+        /// <summary>The methods of the snippets, in their order.</summary>
+        public static System.Reflection.MethodInfo[] Load(string library)
         {
+            var symbols = Path.ChangeExtension(library, ".pdb");
+#if UNITY_6000_5_OR_NEWER
+            var assembly = UnityEngine.Assemblies.CurrentAssemblies.LoadFromBytes(File.ReadAllBytes(library), File.ReadAllBytes(symbols));
+#else
+            var assembly = System.Reflection.Assembly.Load(File.ReadAllBytes(library), File.ReadAllBytes(symbols));
+#endif
+            return assembly.GetTypes().Where(t => t.Name.StartsWith(ClassName) && !t.IsNested)
+                .OrderBy(t => int.Parse(t.Name.Substring(ClassName.Length))).Select(t => t.GetMethod("Run")).ToArray();
+        }
+
+        public static void Delete(string library) => Directory.Delete(Path.GetDirectoryName(library), true);
+
+        private static string Wrap(int index, string label, string code)
+        {
+            code = (code ?? "").Replace("\r\n", "\n");
+            if (code.Trim() == "") throw new CommandException("Pass the C# statements to run as code.");
             var usings = new List<string>();
             var end = 0;
             for (var match = Using.Match(code); match.Success; match = Using.Match(code, end))
@@ -83,8 +132,10 @@ namespace UnityMcp
             usings.AddRange(Usings.Where(u => !own.Contains(Alias(u))));
             // Lines keep their numbers.
             var body = Regex.Replace(code.Substring(0, end), @"[^\n]", "") + code.Substring(end);
+            // Asynchronous methods do not allow everything, so only where needed.
+            var result = Await.IsMatch(body) ? "async System.Threading.Tasks.Task<object>" : "object";
             return string.Join("\n", usings.Distinct()) +
-                   "\npublic static class UnityMcpCode\n{\npublic static object Run()\n{\n#line 1 \"code\"\n" + body +
+                   $"\npublic static class {ClassName}{index}\n{{\npublic static {result} Run()\n{{\n#line 1 \"{label}\"\n" + body +
                    "\n#line hidden\nreturn null;\n}\n}\n";
         }
 
@@ -106,7 +157,6 @@ namespace UnityMcp
             foreach (var file in MethodCaller.LoadedAssemblies().Where(a => !a.IsDynamic).Select(PathOf)
                          .Where(l => !string.IsNullOrEmpty(l) && File.Exists(l)).GroupBy(Path.GetFileName).Select(g => g.First()))
                 yield return $"-r:\"{file}\"";
-            yield return "code.cs";
         }
 
         private static string PathOf(System.Reflection.Assembly assembly) =>
@@ -147,18 +197,9 @@ namespace UnityMcp
         private static string Errors(string output)
         {
             var errors = output.Split('\n').Select(l => l.Trim()).Where(l => l.Contains("error ")).Distinct()
-                .Select(l => Regex.Replace(l, @"^.*?code\((\d+),\d+\): error ", "line $1: ")).ToArray();
-            return errors.Length == 0 ? output.Trim() : string.Join("\n", errors.Take(20));
-        }
-
-        private static System.Reflection.Assembly Load(string library)
-        {
-            var symbols = Path.ChangeExtension(library, ".pdb");
-#if UNITY_6000_5_OR_NEWER
-            return UnityEngine.Assemblies.CurrentAssemblies.LoadFromBytes(File.ReadAllBytes(library), File.ReadAllBytes(symbols));
-#else
-            return System.Reflection.Assembly.Load(File.ReadAllBytes(library), File.ReadAllBytes(symbols));
-#endif
+                .Select(l => Regex.Replace(l, @"^(?:.*[\\/])?([^\\/(]+)\((\d+),\d+\): error ", "$1, line $2: ")).Take(20).ToArray();
+            // Looking up types takes a moment.
+            return errors.Length == 0 ? output.Trim() : string.Join("\n", errors.Select((e, i) => i < 5 ? e + CodeHints.For(e) : e));
         }
     }
 }

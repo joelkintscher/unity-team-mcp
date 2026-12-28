@@ -115,14 +115,14 @@ namespace UnityMcp
             return results;
         }
 
-        private static int StartUndoGroup()
+        public static int StartUndoGroup()
         {
             Undo.IncrementCurrentGroup();
             Undo.SetCurrentGroupName(UndoName);
             return Undo.GetCurrentGroup();
         }
 
-        private static void Revert(int group)
+        public static void Revert(int group)
         {
             Undo.FlushUndoRecordObjects();
             Undo.RevertAllDownToGroup(group);

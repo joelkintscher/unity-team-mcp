@@ -40,6 +40,7 @@ namespace UnityMcp
             public int ConsoleStart;
             public JObject Report;
             public List<string> Images = new List<string>(); // Labels; image n is n.jpg.
+            public string Library; // The compiled "code" steps.
         }
 
         private class StepFailed : Exception
@@ -69,6 +70,8 @@ namespace UnityMcp
         private static float firstTime;
         private static float worstFrame;
         private static PerformanceRecorder performance;
+        private static Hotspots hotspots;
+        private static Queue<System.Reflection.MethodInfo> code;
 
         static Playtest()
         {
@@ -78,25 +81,40 @@ namespace UnityMcp
             EditorApplication.update += Update;
         }
 
-        internal static JToken Start(JObject test)
+        internal static object Start(JObject test)
         {
             EditorCommands.RequireEditMode();
             if (run != null && run.Phase != Phase.Finished) throw new CommandException("Another playtest is still running.");
             EditorCommands.RequireCompiled();
             foreach (var step in (JArray)test["steps"]) RequireSupport((string)step["do"]);
+            if (test["scene"] != null && AssetDatabase.LoadAssetAtPath<SceneAsset>((string)test["scene"]) == null)
+                throw new CommandException($"There is no scene at \"{test["scene"]}\".");
 
-            SceneAsset startScene = null;
-            if (test["scene"] != null)
+            var snippets = test["steps"].Select((step, i) => ($"step {i + 1}", (string)step["code"], (string)step["do"]))
+                .Where(s => s.Item3 == "code").Select(s => (s.Item1, s.Item2)).ToArray();
+            if (snippets.Length == 0) return Start(test, null);
+            var compilation = new CodeRunner.Compilation(snippets);
+            return new Pending
             {
-                startScene = AssetDatabase.LoadAssetAtPath<SceneAsset>((string)test["scene"]);
-                if (startScene == null) throw new CommandException($"There is no scene at \"{test["scene"]}\".");
-            }
+                Poll = () =>
+                {
+                    var library = compilation.Poll();
+                    if (library == null) return null;
+                    EditorCommands.RequireEditMode();
+                    return Start(test, library);
+                },
+            };
+        }
 
+        private static JToken Start(JObject test, string library)
+        {
+            var startScene = test["scene"] == null ? null : AssetDatabase.LoadAssetAtPath<SceneAsset>((string)test["scene"]);
             var previous = EditorSceneManager.playModeStartScene;
             run = new Run
             {
                 Id = (string)test["id"],
                 Test = test,
+                Library = library,
                 PreviousStartScene = previous == null ? "" : AssetDatabase.GetAssetPath(previous),
             };
             if (startScene != null) EditorSceneManager.playModeStartScene = startScene;
@@ -175,6 +193,7 @@ namespace UnityMcp
                     EditorSceneManager.playModeStartScene = run.PreviousStartScene == ""
                         ? null
                         : AssetDatabase.LoadAssetAtPath<SceneAsset>(run.PreviousStartScene);
+                    if (run.Library != null) CodeRunner.Delete(run.Library);
                     Enter(Phase.Finished);
                     break;
             }
@@ -199,6 +218,8 @@ namespace UnityMcp
             firstTime = Time.unscaledTime;
             worstFrame = 0;
             performance = new PerformanceRecorder();
+            hotspots = (bool?)run.Test["profile"] ?? false ? new Hotspots() : null;
+            code = run.Library == null ? null : new Queue<System.Reflection.MethodInfo>(CodeRunner.Load(run.Library));
             failure = null;
             script = Script();
             if (Input == null) return;
@@ -262,6 +283,7 @@ namespace UnityMcp
                 run.Report["performance"] = performance.Finish();
                 run.Report["performance"]["averageFps"] = seconds > 0 ? Math.Round((Time.frameCount - firstFrame) / seconds) : 0;
                 run.Report["performance"]["worstFrameMs"] = Math.Round(worstFrame * 1000);
+                if (hotspots != null) run.Report["performance"]["hotspots"] = hotspots.Finish();
                 run.Report["console"] = ConsoleLog.ToJson(ConsoleLog.Since(run.ConsoleStart, 1).Take(20));
             }
             steps = null;
@@ -350,6 +372,14 @@ namespace UnityMcp
                     var element = Scenes.FindAnywhere((string)step["object"]);
                     if (element == null) throw new StepFailed($"{step["object"]} does not exist.");
                     ClickUi(element);
+                    break;
+
+                case "code":
+                    var invocation = new Invocation("The code", code.Dequeue());
+                    while (!invocation.IsDone) yield return null;
+                    var returned = invocation.Returned;
+                    currentStep["returned"] = returned;
+                    if (returned.Type == JTokenType.Boolean && !(bool)returned) throw new StepFailed("The code returned false.");
                     break;
 
                 case "screenshot":

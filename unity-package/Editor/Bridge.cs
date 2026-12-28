@@ -24,6 +24,9 @@ namespace UnityMcp
     internal class Pending
     {
         public Func<JToken> Poll;
+
+        /// <summary>Whether it is changing the project already, so that it must not be repeated after a script reload.</summary>
+        public bool Running;
     }
 
     /// <summary>
@@ -51,6 +54,9 @@ namespace UnityMcp
                 Done.Set();
             }
         }
+
+        private const string Interrupted =
+            "Unity reloaded its scripts while the code was running, which ended it there. Check what it did before repeating it.";
 
         private const string PortKey = "UnityMcp.Port";
         private const string TokenKey = "UnityMcp.Token";
@@ -196,9 +202,9 @@ namespace UnityMcp
         private static void StopListening()
         {
             stopping = true;
-            // Nothing in here has changed the project yet, so the MCP server may simply send it again.
+            // What has not changed the project yet may simply be sent again.
             while (Queue.TryDequeue(out var job)) job.Finish(Retry());
-            foreach (var job in Waiting) job.Finish(Retry());
+            foreach (var job in Waiting) job.Finish(job.Pending.Running ? Error(Interrupted) : Retry());
             Waiting.Clear();
             // Let answers that are already on their way out.
             SpinWait.SpinUntil(() => Volatile.Read(ref openRequests) == 0, 1000);
