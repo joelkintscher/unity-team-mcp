@@ -1,4 +1,4 @@
-# unity-mcp
+# unity-team
 
 An MCP server for Unity 6 that lets several AI agents work on one project at the same time without overwriting each other, and lets them test their work in the running game.
 
@@ -18,10 +18,11 @@ An MCP server for Unity 6 that lets several AI agents work on one project at the
 
 You need Unity 6 and Node.js 22.13 or later.
 
-**1. Build the server**
+**1. Get the code and build the server**
 
 ```sh
-cd server
+git clone https://github.com/joelkintscher/unity-team
+cd unity-team/server
 npm install
 npm run build
 ```
@@ -34,7 +35,7 @@ npm run build
 
 ```sh
 claude mcp add unity-team --env UNITY_PROJECT_PATH=/path/to/unity-project -- \
-  node --disable-warning=ExperimentalWarning /path/to/unity-mcp/server/dist/index.js
+  node --disable-warning=ExperimentalWarning /path/to/unity-team/server/dist/index.js
 ```
 
 Without `UNITY_PROJECT_PATH`, the server looks for the project from the working directory upwards.
@@ -75,7 +76,7 @@ Only files among the task's resources are covered, up to 200 MB per task. This d
 Open it from the Unity window, ask Claude for it (the `dashboard` tool), or start it independently of a session from the Unity project's folder:
 
 ```sh
-node --disable-warning=ExperimentalWarning /path/to/unity-mcp/server/dist/index.js dashboard
+node --disable-warning=ExperimentalWarning /path/to/unity-team/server/dist/index.js dashboard
 ```
 
 The address is usually `http://127.0.0.1:7420/`. Each project has one dashboard. If a Claude session starts it, it ends with that session. It is read-only and can only be reached from your own computer.
