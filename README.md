@@ -1,21 +1,21 @@
 # unity-mcp
 
-Ein MCP-Server für Unity 6, mit dem mehrere KI-Agents gleichzeitig an einem Projekt arbeiten können, ohne sich zu überschreiben, und mit dem sie ihre Arbeit im laufenden Spiel selbst testen.
+An MCP server for Unity 6 that lets several AI agents work on one project at the same time without overwriting each other, and lets them test their work in the running game.
 
-- **Agent-Team:** Task-Board mit Abhängigkeiten, Rollen und Übergaben. Die Analyse zeigt, was parallel laufen kann, wie viele Agents sich lohnen und wo Aufgaben kollidieren.
-- **Sperren bis in die Szene:** Zwei Agents können an derselben Szene arbeiten, einer an `Main.unity#Level`, einer an `Main.unity#Player`.
-- **Augen:** Screenshots von Spiel und Scene View, dazu eine Vier-Seiten-Ansicht einzelner Objekte.
-- **Playtests:** Play Mode mit simulierten Eingaben, Prüfungen auf Spielwerte, Zufallseingaben („monkey“), Konsolenfehlern, FPS und Screenshots.
-- **Live-Dashboard:** Agents, Aufgaben, Sperren, Playtest-Bilder und Verlauf im Browser.
-- **Playtest-Pflicht:** Aufgaben mit `requiresPlaytest` lassen sich erst nach einem bestandenen Playtest abschliessen.
+- **Agent team:** a task board with dependencies, roles and handoffs. Its analysis shows what can run in parallel, how many agents are worth starting and where tasks collide.
+- **Locks down to scene branches:** two agents can work in the same scene, one on `Main.unity#Level`, the other on `Main.unity#Player`.
+- **Eyes:** screenshots of the game and the scene view, plus a four-sided view of single objects.
+- **Playtests:** play mode with simulated input, checks on game values, random input ("monkey"), console errors, frame rate and screenshots.
+- **Live dashboard:** agents, tasks, locks, playtest pictures and activity in the browser.
+- **Playtest gate:** tasks with `requiresPlaytest` can only be finished after a passing playtest.
 
-> **Stand:** Der Server ist automatisch getestet, auch mit mehreren parallelen Prozessen, aber gegen einen simulierten Editor. Das Unity-Plugin wurde bisher nur gegen Assemblies von Unity 2021 kompiliert und noch nicht in einem echten Unity 6 ausgeführt.
+> **Status:** The server has automated tests, including several processes in parallel, but against a simulated editor. The Unity package has only been compiled against Unity 2021 assemblies and has not yet run in a real Unity 6 editor.
 
 ## Installation
 
-Voraussetzungen: Unity 6 und Node.js ab 22.13.
+You need Unity 6 and Node.js 22.13 or later.
 
-**1. Server bauen**
+**1. Build the server**
 
 ```sh
 cd server
@@ -23,59 +23,61 @@ npm install
 npm run build
 ```
 
-**2. Unity-Paket hinzufügen:** In Unity *Window > Package Manager > + > Install package from disk…* und `unity-package/package.json` auswählen.
+**2. Add the Unity package:** in Unity, open *Window > Package Manager > + > Install package from disk…* and choose `unity-package/package.json`.
 
-`hold`, `mouse` und `monkey` erreichen nur Skripte, die das *Input System* benutzen, nicht den alten Input Manager (`Input.GetKey`). Welches System dein Projekt verwendet, erkennt das Plugin selbst (siehe unten). `click_ui` braucht uGUI.
+`hold`, `mouse` and `monkey` only reach scripts that use the *Input System*, not the old Input Manager (`Input.GetKey`). The package detects which one your project uses (see below). `click_ui` needs uGUI.
 
-**3. In Claude Code eintragen**
-
-```sh
-claude mcp add unity --env UNITY_PROJECT_PATH=/pfad/zum/unity-projekt -- \
-  node --disable-warning=ExperimentalWarning /pfad/zu/unity-mcp/server/dist/index.js
-```
-
-Ohne `UNITY_PROJECT_PATH` sucht der Server das Projekt vom Arbeitsverzeichnis aufwärts.
-
-## Mit einem Team arbeiten
-
-Der Prompt `team` (in Claude Code `/mcp__unity__team`) nimmt ein Ziel entgegen, plant die Aufgaben, startet Subagents und führt sie bis zum abschliessenden Test. Mehrere Claude-Sessions funktionieren genauso, denn das Board liegt im Unity-Projekt.
-
-Der Ablauf pro Agent: `team_join`, dann wiederholt `task_next` → arbeiten → `task_update`.
-
-Was gesperrt werden kann:
-
-| Ressource | Bedeutung |
-| --- | --- |
-| `Assets/Scripts/Player` | Ordner mit allem darin |
-| `Assets/Scenes/Main.unity` | ganze Szene |
-| `Assets/Scenes/Main.unity#Level/Enemies` | ein Zweig der Szene |
-| `editor` | der Editor selbst; während eines Playtests automatisch gesperrt |
-
-Meldet sich ein Agent 20 Minuten lang nicht, werden seine Aufgaben und Sperren frei (änderbar mit `UNITY_MCP_LEASE_MINUTES`).
-
-## Live-Dashboard
-
-Bitte Claude um das Dashboard (Tool `dashboard`), oder starte es unabhängig von einer Session im Ordner des Unity-Projekts:
+**3. Register it in Claude Code**
 
 ```sh
-node --disable-warning=ExperimentalWarning /pfad/zu/unity-mcp/server/dist/index.js dashboard
+claude mcp add unity --env UNITY_PROJECT_PATH=/path/to/unity-project -- \
+  node --disable-warning=ExperimentalWarning /path/to/unity-mcp/server/dist/index.js
 ```
 
-Die Adresse ist normalerweise `http://127.0.0.1:7420/`. Pro Projekt läuft ein Dashboard. Startet es eine Claude-Session, endet es mit ihr. Die Oberfläche ist auf Englisch. Es zeigt nur an, ändert nichts und ist nur vom eigenen Rechner aus erreichbar.
+Without `UNITY_PROJECT_PATH`, the server looks for the project from the working directory upwards.
 
-## Erkennung des Input-Systems
+## Working as a team
 
-`unity_status` meldet unter `input`, was eingestellt ist (*Active Input Handling*), ob das Paket installiert ist und welche Skripte noch das alte System lesen. `playtestInput` fasst es zusammen:
+The `team` prompt (`/mcp__unity__team` in Claude Code) takes a goal, plans the tasks, starts subagents and leads them to a final test. Several Claude sessions work just as well, because the board lives in the Unity project.
 
-| Wert | Bedeutung |
+There are no built-in agents. Names and roles are free text, and the lead picks them to fit the goal. A task with a role is only picked up automatically by agents with the same role.
+
+Each agent calls `team_join` once, then repeats `task_next` → work → `task_update`.
+
+What can be locked:
+
+| Resource | Meaning |
 | --- | --- |
-| `ready` | Simulierte Eingaben kommen an. |
-| `limited` | Die aufgeführten Skripte bemerken sie nicht. Playtests laufen, ihr Bericht enthält eine Warnung. |
-| `unavailable` | Paket oder Einstellung fehlt. Schritte mit Eingaben werden mit einer Anleitung abgelehnt. |
+| `Assets/Scripts/Player` | a folder and everything in it |
+| `Assets/Scenes/Main.unity` | a whole scene |
+| `Assets/Scenes/Main.unity#Level/Enemies` | one branch of a scene |
+| `editor` | the editor itself; locked automatically during a playtest |
 
-Durchsucht werden die Skripte unter `Assets`, ohne `Editor`-Ordner und Pakete.
+If an agent makes no call for 20 minutes, its tasks and locks are released (change this with `UNITY_MCP_LEASE_MINUTES`).
 
-## Beispiel: Playtest
+## Live dashboard
+
+Ask Claude for the dashboard (the `dashboard` tool), or start it independently of a session from the Unity project's folder:
+
+```sh
+node --disable-warning=ExperimentalWarning /path/to/unity-mcp/server/dist/index.js dashboard
+```
+
+The address is usually `http://127.0.0.1:7420/`. Each project has one dashboard. If a Claude session starts it, it ends with that session. It is read-only and can only be reached from your own computer.
+
+## Input system detection
+
+Under `input`, `unity_status` reports the *Active Input Handling* setting, whether the package is installed and which scripts still read the old system. `playtestInput` sums it up:
+
+| Value | Meaning |
+| --- | --- |
+| `ready` | Simulated input arrives. |
+| `limited` | The listed scripts do not notice it. Playtests run, and their report contains a warning. |
+| `unavailable` | The package or the setting is missing. Steps with input are refused with instructions. |
+
+It searches the scripts under `Assets`, except `Editor` folders and packages.
+
+## Example playtest
 
 ```json
 {
@@ -85,7 +87,7 @@ Durchsucht werden die Skripte unter `Assets`, ohne `Editor`-Ordner und Pakete.
     { "do": "wait_until", "object": "Player", "is": "exists" },
     { "do": "hold", "keys": ["d"], "seconds": 1.5 },
     { "do": "assert", "object": "Player", "component": "Transform", "member": "position.x", "is": ">", "value": 2 },
-    { "do": "screenshot", "label": "Nach dem Laufen" },
+    { "do": "screenshot", "label": "After walking" },
     { "do": "monkey", "keys": ["w", "a", "s", "d", "space"], "seconds": 10, "seed": 7 }
   ]
 }
@@ -93,29 +95,29 @@ Durchsucht werden die Skripte unter `Assets`, ohne `Editor`-Ordner und Pakete.
 
 ## Tools
 
-| Bereich | Tools |
+| Area | Tools |
 | --- | --- |
 | Team | `team_join`, `team_status`, `team_note`, `task_plan`, `task_next`, `task_update`, `task_clear`, `lock`, `dashboard` |
-| Ansehen | `unity_status`, `unity_console`, `unity_hierarchy`, `unity_inspect`, `unity_screenshot` |
-| Ändern | `unity_edit`, `unity_open_scene`, `unity_compile` |
-| Testen | `unity_playtest` |
+| Look | `unity_status`, `unity_console`, `unity_hierarchy`, `unity_inspect`, `unity_screenshot` |
+| Change | `unity_edit`, `unity_open_scene`, `unity_compile` |
+| Test | `unity_playtest` |
 
-`unity_edit` führt mehrere Änderungen als Einheit aus: Schlägt eine fehl, werden alle Szenenänderungen des Aufrufs zurückgenommen. Danach macht Strg+Z sie rückgängig.
+`unity_edit` applies several changes as one unit: if one fails, all scene changes of the call are undone. Afterwards, Ctrl+Z undoes them.
 
-## Grenzen
+## Limitations
 
-- Die Sperren gelten für die `unity_*`-Tools. Bearbeitet ein Agent Dateien mit seinen eigenen Werkzeugen, muss er sich selbst an sie halten; die Anweisungen des Servers weisen ihn darauf hin.
-- Alle Agents teilen sich einen Editor. Kompilieren und Playtests laufen deshalb nacheinander.
-- `click_ui` löst den Klick direkt aus und prüft nicht, ob etwas das Element verdeckt.
-- Screenshots des Spiels ausserhalb des Play Mode zeigen kein *Screen Space - Overlay*-UI.
+- Locks apply to the `unity_*` tools. An agent that edits files with its own tools has to respect them by itself; the server's instructions tell it to.
+- All agents share one editor, so compiling and playtests run one after another.
+- `click_ui` triggers the click directly and does not check whether something covers the element.
+- Game screenshots outside play mode do not show *Screen Space - Overlay* UI.
 
-## Aufbau
+## Architecture
 
 ```
-Agent ── stdio ── server (Node.js) ── HTTP auf 127.0.0.1 ── unity-package (Editor)
-                     └── <Projekt>/.unity-mcp/board.db, von allen Servern geteilt
+Agent ── stdio ── server (Node.js) ── HTTP on 127.0.0.1 ── unity-package (editor)
+                     └── <project>/.unity-mcp/board.db, shared by all servers
 ```
 
-Das Plugin nimmt nur lokale Verbindungen mit einem zufälligen Token pro Editor-Sitzung an. Der Ordner `.unity-mcp` schliesst sich selbst von Git aus.
+The package only accepts local connections with a random token per editor session. The `.unity-mcp` folder excludes itself from Git.
 
 Tests: `cd server && npm test`
