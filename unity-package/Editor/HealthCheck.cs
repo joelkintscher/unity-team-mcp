@@ -112,7 +112,12 @@ namespace UnityMcp
         }
 
         /// <summary>An empty reference has no id; one whose target is gone still remembers it.</summary>
-        private static bool IsBroken(SerializedProperty property) => property.objectReferenceInstanceIDValue != 0;
+        private static bool IsBroken(SerializedProperty property) =>
+#if UNITY_6000_5_OR_NEWER
+            property.objectReferenceEntityIdValue != EntityId.None;
+#else
+            property.objectReferenceInstanceIDValue != 0;
+#endif
 
         private static void InspectSetup(Findings findings)
         {

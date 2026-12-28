@@ -8,12 +8,28 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const SERVER = join(dirname(fileURLToPath(import.meta.url)), "..", "dist", "index.js");
 
+const cleanups = new WeakMap();
+
+/** Like t.after, but last in, first out: Windows cannot delete a folder while a process still has files open in it. */
+export function onEnd(t, cleanup) {
+  let stack = cleanups.get(t);
+  if (!stack) {
+    cleanups.set(t, (stack = []));
+    t.after(async () => {
+      const errors = [];
+      while (stack.length) await Promise.resolve().then(stack.pop()).catch((e) => errors.push(e));
+      if (errors.length) throw errors[0];
+    });
+  }
+  stack.push(cleanup);
+}
+
 export function tempProject(t) {
   const dir = mkdtempSync(join(tmpdir(), "unity-mcp-"));
   mkdirSync(join(dir, "ProjectSettings"));
   writeFileSync(join(dir, "ProjectSettings", "ProjectVersion.txt"), "m_EditorVersion: 6000.0.0f1\n");
   mkdirSync(join(dir, ".unity-mcp"));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  onEnd(t, () => rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   return dir;
 }
 
@@ -27,7 +43,7 @@ export async function connect(t, project) {
       env: { ...process.env, UNITY_PROJECT_PATH: project },
     }),
   );
-  t.after(() => client.close());
+  onEnd(t, () => client.close());
   const raw = (name, args = {}) => client.callTool({ name, arguments: args });
   const call = async (name, args) => {
     const r = await raw(name, args);
@@ -65,6 +81,6 @@ export async function fakeUnity(t, project, handlers) {
   const stop = () => new Promise((resolve) => (server.close(resolve), server.closeAllConnections()));
   await listen();
   writeFileSync(join(project, ".unity-mcp", "bridge.json"), JSON.stringify({ port, token, pid: process.pid }));
-  t.after(stop);
+  onEnd(t, stop);
   return { calls, stop, listen };
 }

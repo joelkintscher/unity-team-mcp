@@ -54,6 +54,7 @@ namespace UnityMcp
 
         private static readonly ConcurrentQueue<Job> Queue = new ConcurrentQueue<Job>();
         private static readonly List<Job> Waiting = new List<Job>();
+        private static readonly List<Action> AfterAnswers = new List<Action>();
         private static readonly Dictionary<string, Func<JObject, object>> Commands =
             new Dictionary<string, Func<JObject, object>>
             {
@@ -106,6 +107,12 @@ namespace UnityMcp
             };
             Listen();
         }
+
+        /// <summary>
+        /// Runs something that may reload scripts once the current command has been answered. EditorApplication.delayCall is
+        /// no alternative: Unity does not run it while the user works in another window.
+        /// </summary>
+        public static void AfterAnswer(Action action) => AfterAnswers.Add(action);
 
         private static void Listen()
         {
@@ -267,6 +274,18 @@ namespace UnityMcp
 
         private static void Update()
         {
+            foreach (var action in AfterAnswers.ToArray())
+            {
+                AfterAnswers.Remove(action);
+                try
+                {
+                    action();
+                }
+                catch (Exception e)
+                {
+                    UnityEngine.Debug.LogException(e);
+                }
+            }
             for (var i = Waiting.Count - 1; i >= 0; i--)
             {
                 var job = Waiting[i];

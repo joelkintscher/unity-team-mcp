@@ -74,7 +74,7 @@ namespace UnityMcp
             var playMode = (string)p["mode"] == "play";
             var names = p["tests"]?.Select(t => (string)t).ToArray() ?? new string[0];
             // Answer first; the run may reload this assembly.
-            EditorApplication.delayCall += () =>
+            Bridge.AfterAnswer(() =>
             {
                 if (run.Report != null) return; // Stopped already.
                 try
@@ -86,7 +86,7 @@ namespace UnityMcp
                 {
                     Failed($"The Test Framework could not start: {e.Message}");
                 }
-            };
+            });
             return true;
         }
 

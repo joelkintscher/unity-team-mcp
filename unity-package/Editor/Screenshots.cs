@@ -22,11 +22,11 @@ namespace UnityMcp
                 case "scene":
                     var view = SceneView.lastActiveSceneView;
                     if (view == null) throw new CommandException("No scene view is open.");
-                    return Result(WithCamera(camera =>
-                    {
-                        camera.CopyFrom(view.camera);
-                        return Render(camera, size, size * 9 / 16);
-                    }), "Scene view");
+                    // The view's own camera, because a copy would lack its post-processing. Unity only moves it along when the
+                    // view repaints, which does not happen in the background.
+                    view.camera.transform.rotation = view.rotation;
+                    view.camera.transform.position = view.pivot - view.rotation * Vector3.forward * view.cameraDistance;
+                    return Result(Render(view.camera, size, size * 9 / 16), "Scene view");
                 default:
                     if (EditorApplication.isPlaying)
                     {

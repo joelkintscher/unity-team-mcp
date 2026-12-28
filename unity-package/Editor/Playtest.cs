@@ -63,6 +63,7 @@ namespace UnityMcp
         private static JObject currentStep;
         private static float stepStarted;
         private static bool inputStarted;
+        private static bool keepsRunning;
         private static bool previousRunInBackground;
         private static int firstFrame;
         private static float firstTime;
@@ -102,13 +103,13 @@ namespace UnityMcp
             run.ConsoleStart = ConsoleLog.LastSeq; // Before Awake and Start, whose errors count too.
             Enter(Phase.Entering);
             // Answer first; entering play mode reloads this assembly.
-            EditorApplication.delayCall += () =>
+            Bridge.AfterAnswer(() =>
             {
                 if (run.Phase != Phase.Entering) return; // Stopped already.
                 // Screenshots need a game view that renders.
                 EditorApplication.ExecuteMenuItem("Window/General/Game");
                 EditorApplication.EnterPlaymode();
-            };
+            });
             return true;
         }
 
@@ -156,6 +157,7 @@ namespace UnityMcp
             switch (run.Phase)
             {
                 case Phase.Entering:
+                    if (EditorApplication.isPlaying) KeepRunning();
                     if (EditorApplication.isPlaying && Time.frameCount > 1) Begin();
                     else if (elapsed > 60) Leave(false, "Unity did not enter play mode.");
                     break;
@@ -178,12 +180,19 @@ namespace UnityMcp
             }
         }
 
+        /// <summary>The user may be working in another window, where the game would stand still, even before its first frame.</summary>
+        private static void KeepRunning()
+        {
+            if (keepsRunning) return;
+            keepsRunning = true;
+            previousRunInBackground = Application.runInBackground;
+            Application.runInBackground = true;
+        }
+
         private static void Begin()
         {
             Enter(Phase.Playing);
             Directory.CreateDirectory(Path.GetDirectoryName(ImageFile(0)));
-            previousRunInBackground = Application.runInBackground;
-            Application.runInBackground = true; // The user may be working in another window.
             steps = new JArray();
             currentStep = null;
             firstFrame = Time.frameCount;
@@ -235,6 +244,11 @@ namespace UnityMcp
                 inputStarted = false;
                 Input.End();
             }
+            if (keepsRunning)
+            {
+                keepsRunning = false;
+                Application.runInBackground = previousRunInBackground;
+            }
             var started = steps != null;
             var seconds = started ? Time.unscaledTime - firstTime : 0;
             run.Report = new JObject { ["passed"] = passed };
@@ -243,7 +257,6 @@ namespace UnityMcp
                 run.Report["inputWarning"] = InputDetection.Hint;
             if (started)
             {
-                Application.runInBackground = previousRunInBackground;
                 run.Report["steps"] = steps;
                 run.Report["seconds"] = Math.Round(seconds, 1);
                 run.Report["performance"] = performance.Finish();

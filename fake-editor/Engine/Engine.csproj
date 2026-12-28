@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
-    <AssemblyName>FakeUnity</AssemblyName>
-    <LangVersion>latest</LangVersion>
-    <NoWarn>$(NoWarn);CS0660;CS0661;CS0067;CS0649;CS0108;CS0114</NoWarn>
-  </PropertyGroup>
-  <ItemGroup><PackageReference Include="Newtonsoft.Json" Version="13.0.3" /></ItemGroup>
-</Project>

@@ -23,7 +23,7 @@ namespace UnityMcp
             // Only what is compiled from this project, not Unity or .NET.
             var own = CompilationPipeline.GetAssemblies()
                 .Where(a => a.sourceFiles.Any(f => f.StartsWith("Assets/"))).Select(a => a.name).ToArray();
-            var types = AppDomain.CurrentDomain.GetAssemblies().Where(a => own.Contains(a.GetName().Name))
+            var types = LoadedAssemblies().Where(a => own.Contains(a.GetName().Name))
                 .Select(a => a.GetType(typeName)).Where(t => t != null).ToArray();
             if (types.Length == 0)
                 throw new CommandException($"There is no type \"{typeName}\" in the project's scripts. Is it compiled? See unity_compile.");
@@ -64,6 +64,13 @@ namespace UnityMcp
                 ["log"] = ConsoleLog.ToJson(ConsoleLog.Since(start, 0).Take(50)),
             };
         }
+
+        private static System.Collections.Generic.IEnumerable<System.Reflection.Assembly> LoadedAssemblies() =>
+#if UNITY_6000_5_OR_NEWER
+            UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
+#else
+            AppDomain.CurrentDomain.GetAssemblies();
+#endif
 
         private static bool Accepts(MethodInfo method, int count)
         {

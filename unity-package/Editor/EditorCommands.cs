@@ -48,11 +48,11 @@ namespace UnityMcp
         {
             RequireEditMode();
             var id = (string)p["id"];
-            EditorApplication.delayCall += () =>
+            Bridge.AfterAnswer(() =>
             {
                 SessionState.SetString(RefreshKey, id);
                 AssetDatabase.Refresh();
-            };
+            });
             return true;
         }
 
