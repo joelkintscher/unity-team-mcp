@@ -276,6 +276,24 @@ export class Board {
     });
   }
 
+  /** Everything the dashboard shows. Only reads, and holds no write lock that could slow agents down. */
+  snapshot() {
+    return this.tx(
+      () => ({
+        leaseMs: this.leaseMs,
+        agents: this.db.prepare("SELECT id, role, last_seen AS lastSeen FROM agents ORDER BY rowid").all(),
+        tasks: this.tasks(),
+        locks: this.locks(),
+        playtests: this.db
+          .prepare("SELECT id, agent, passed, finished_at AS finishedAt FROM playtests ORDER BY finished_at DESC, rowid DESC LIMIT 12")
+          .all()
+          .map((p) => ({ id: p.id as string, agent: p.agent as string, passed: p.passed === 1, finishedAt: p.finishedAt as number })),
+        events: this.db.prepare("SELECT seq, at, agent, text FROM events ORDER BY seq DESC LIMIT 60").all(),
+      }),
+      "DEFERRED",
+    );
+  }
+
   /** Removes finished tasks that nothing unfinished depends on, or everything. */
   clear(everything: boolean): number {
     return this.tx(() => {
@@ -298,8 +316,8 @@ export class Board {
     });
   }
 
-  private tx<T>(fn: () => T): T {
-    this.db.exec("BEGIN IMMEDIATE");
+  private tx<T>(fn: () => T, mode: "IMMEDIATE" | "DEFERRED" = "IMMEDIATE"): T {
+    this.db.exec(`BEGIN ${mode}`);
     try {
       const result = fn();
       this.db.exec("COMMIT");

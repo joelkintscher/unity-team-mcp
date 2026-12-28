@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -8,6 +9,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { Board } from "./board.js";
 import { UnityBridge } from "./bridge.js";
+import { Dashboard } from "./dashboard.js";
 import { findProject, stateDir } from "./project.js";
 import { EDITOR, normalizeResource, sceneObject } from "./resources.js";
 import { editOp, playStep, type EditOp } from "./schemas.js";
@@ -41,16 +43,17 @@ Working as a team: one lead calls task_plan. Every agent, the lead included, cal
 - Prove gameplay changes with unity_playtest rather than assuming they work.
 - An agent that makes no call for a while loses its tasks and locks. Call team_note during long work.`;
 
-let context: { board: Board; unity: UnityBridge; self: () => string } | undefined;
+let context: { project: string; dir: string; board: Board; unity: UnityBridge; self: () => string } | undefined;
 function ctx() {
   if (!context) {
-    const dir = stateDir(findProject());
+    const project = findProject();
+    const dir = stateDir(project);
     const leaseMinutes = Number(process.env.UNITY_MCP_LEASE_MINUTES || 20);
     if (!(leaseMinutes > 0)) throw new Error("UNITY_MCP_LEASE_MINUTES must be a positive number.");
     const board = new Board(join(dir, "board.db"), leaseMinutes * 60_000);
     let self: string | undefined;
     // Callers that never joined share one identity per connection, so locks still apply to them.
-    context = { board, unity: new UnityBridge(dir), self: () => (self ??= board.join("solo")) };
+    context = { project, dir, board, unity: new UnityBridge(dir), self: () => (self ??= board.join("solo")) };
   }
   return context;
 }
@@ -201,6 +204,27 @@ server.registerTool(
   },
 );
 
+let dashboard: Promise<{ url: string }> | undefined;
+
+server.registerTool(
+  "dashboard",
+  {
+    description:
+      "Start the live dashboard for the user and return its address: agents, tasks, locks, playtest images and events in the " +
+      "browser. Give the user the link. Safe to call again; it runs as long as this session.",
+  },
+  async () => {
+    const { project, dir, board } = ctx();
+    dashboard ??= Dashboard.start(project, dir, board, { background: true });
+    try {
+      return text({ url: (await dashboard).url });
+    } catch (e) {
+      dashboard = undefined;
+      throw e;
+    }
+  },
+);
+
 // ---- Unity: look ----
 
 const readStatus = () => ctx().unity.call<EditorStatus>("status", {}, { readOnly: true });
@@ -208,7 +232,9 @@ const readStatus = () => ctx().unity.call<EditorStatus>("status", {}, { readOnly
 server.registerTool(
   "unity_status",
   {
-    description: "Editor state: play mode, open scenes, compile errors, Unity version.",
+    description: 
+      "Editor state: play mode, open scenes, compile errors, Unity version, and which input system the project uses " +
+      "(input.playtestInput says whether unity_playtest can simulate keys and mouse).",
     annotations: { readOnlyHint: true },
   },
   async () => text(await readStatus()),
@@ -369,7 +395,8 @@ server.registerTool(
     description:
       "Play the game: enter play mode, run the steps with simulated input, and report checks, console errors, frame rate and " +
       "screenshots. Fails on a failed check or any error or exception in the console. Leaves play mode afterwards and blocks " +
-      "other agents' edits meanwhile, so keep it short. hold, mouse and monkey need the Input System package; click_ui needs uGUI.",
+      "other agents' edits meanwhile, so keep it short. hold, mouse and monkey only reach scripts that use the Input System; the report warns if " +
+      "some do not. click_ui needs uGUI.",
     inputSchema: {
       agent: agentOptional,
       steps: z.array(playStep).min(1),
@@ -379,7 +406,7 @@ server.registerTool(
     },
   },
   async ({ agent, ...test }, extra) => {
-    const { board, unity, self } = ctx();
+    const { dir, board, unity, self } = ctx();
     const who = agent ?? self();
     const id = `${Date.now().toString(36)}-${randomBytes(2).toString("hex")}`;
     board.lock(who, [EDITOR]);
@@ -393,6 +420,9 @@ server.registerTool(
         const s = await unity.call<PlaytestStatus>("playtest_status", { id }, { readOnly: true });
         if (s.state === "finished") {
           const { images, ...report } = s.report!;
+          const folder = join(dir, "playtests", id);
+          mkdirSync(folder, { recursive: true });
+          writeFileSync(join(folder, "report.json"), JSON.stringify({ ...report, images: images.map((i) => i.label) }));
           board.recordPlaytest(id, who, report.passed);
           return withImages({ id, ...report }, images);
         }
@@ -432,7 +462,7 @@ server.registerPrompt(
           type: "text",
           text: `Lead a team of agents that builds this in the Unity project: ${goal}
 
-1. Look at the project first (unity_status, unity_hierarchy, the scripts that matter). Call team_join with role "lead".
+1. Look at the project first (unity_status, unity_hierarchy, the scripts that matter). Call team_join with role "lead". Call dashboard and give the user the link so they can follow along.
 2. Create the plan with task_plan. Put shared interfaces and data types in an early task the others depend on. Give each task narrow resources, scene branches instead of whole scenes. Set requiresPlaytest on tasks that change gameplay. End with a "qa" task that depends on everything and plays through the result.
 3. Read the analysis. If tasks compete for the same resources, consider splitting them differently.
 4. Start as many subagents as suggestedAgents says, at most 4. Tell each one: call team_join with its own name and role, then repeat task_next -> work -> task_update until task_next reports allDone. If nothing is available yet, wait briefly and ask again.
@@ -443,4 +473,11 @@ server.registerPrompt(
   }),
 );
 
-await server.connect(new StdioServerTransport());
+if (process.argv[2] === "dashboard") {
+  // Standalone, independent of any agent session.
+  const { project, dir, board } = ctx();
+  const { url, server: own } = await Dashboard.start(project, dir, board, { background: false });
+  console.log(own ? `Dashboard: ${url} (Ctrl+C to stop)` : `The dashboard is already running: ${url}`);
+} else {
+  await server.connect(new StdioServerTransport());
+}

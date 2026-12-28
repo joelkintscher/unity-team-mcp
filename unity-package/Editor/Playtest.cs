@@ -137,11 +137,12 @@ namespace UnityMcp
 
         private static void RequireSupport(string kind)
         {
-            if (Input == null && (kind == "hold" || kind == "mouse" || kind == "monkey"))
-                throw new CommandException(
-                    $"\"{kind}\" needs the Input System package, enabled under Project Settings > Player > Active Input Handling.");
+            if (Input == null && SimulatesInput(kind))
+                throw new CommandException($"\"{kind}\" cannot simulate input in this project. {InputDetection.Hint}");
             if (ClickUi == null && kind == "click_ui") throw new CommandException("\"click_ui\" needs the uGUI package.");
         }
+
+        private static bool SimulatesInput(string kind) => kind == "hold" || kind == "mouse" || kind == "monkey";
 
         private static void Enter(Phase phase)
         {
@@ -238,6 +239,8 @@ namespace UnityMcp
             var seconds = started ? Time.unscaledTime - firstTime : 0;
             run.Report = new JObject { ["passed"] = passed };
             if (reason != null) run.Report["reason"] = reason;
+            if (InputDetection.State == "limited" && run.Test["steps"].Any(s => SimulatesInput((string)s["do"])))
+                run.Report["inputWarning"] = InputDetection.Hint;
             if (started)
             {
                 Application.runInBackground = previousRunInBackground;

@@ -38,6 +38,7 @@ namespace UnityMcp
             ["refreshId"] = SessionState.GetString(RefreshKey, ""),
             ["compileFailed"] = EditorUtility.scriptCompilationFailed,
             ["compileErrors"] = CompileErrors(),
+            ["input"] = InputDetection.Report().DeepClone(),
             ["activeScene"] = SceneManager.GetActiveScene().path,
             ["scenes"] = new JArray(Scenes.Open().Select(s => new JObject { ["path"] = s.path, ["dirty"] = s.isDirty })),
         };

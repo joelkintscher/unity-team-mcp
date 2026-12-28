@@ -6,6 +6,7 @@ Ein MCP-Server für Unity 6, mit dem mehrere KI-Agents gleichzeitig an einem Pro
 - **Sperren bis in die Szene:** Zwei Agents können an derselben Szene arbeiten, einer an `Main.unity#Level`, einer an `Main.unity#Player`.
 - **Augen:** Screenshots von Spiel und Scene View, dazu eine Vier-Seiten-Ansicht einzelner Objekte.
 - **Playtests:** Play Mode mit simulierten Eingaben, Prüfungen auf Spielwerte, Zufallseingaben („monkey“), Konsolenfehlern, FPS und Screenshots.
+- **Live-Dashboard:** Agents, Aufgaben, Sperren, Playtest-Bilder und Verlauf im Browser.
 - **Playtest-Pflicht:** Aufgaben mit `requiresPlaytest` lassen sich erst nach einem bestandenen Playtest abschliessen.
 
 > **Stand:** Der Server ist automatisch getestet, auch mit mehreren parallelen Prozessen, aber gegen einen simulierten Editor. Das Unity-Plugin wurde bisher nur gegen Assemblies von Unity 2021 kompiliert und noch nicht in einem echten Unity 6 ausgeführt.
@@ -24,7 +25,7 @@ npm run build
 
 **2. Unity-Paket hinzufügen:** In Unity *Window > Package Manager > + > Install package from disk…* und `unity-package/package.json` auswählen.
 
-`hold`, `mouse` und `monkey` brauchen das Paket *Input System* und ein Spiel, das es benutzt. Der alte Input Manager (`Input.GetKey`) wird nicht simuliert. `click_ui` braucht uGUI.
+`hold`, `mouse` und `monkey` erreichen nur Skripte, die das *Input System* benutzen, nicht den alten Input Manager (`Input.GetKey`). Welches System dein Projekt verwendet, erkennt das Plugin selbst (siehe unten). `click_ui` braucht uGUI.
 
 **3. In Claude Code eintragen**
 
@@ -52,6 +53,28 @@ Was gesperrt werden kann:
 
 Meldet sich ein Agent 20 Minuten lang nicht, werden seine Aufgaben und Sperren frei (änderbar mit `UNITY_MCP_LEASE_MINUTES`).
 
+## Live-Dashboard
+
+Bitte Claude um das Dashboard (Tool `dashboard`), oder starte es unabhängig von einer Session im Ordner des Unity-Projekts:
+
+```sh
+node --disable-warning=ExperimentalWarning /pfad/zu/unity-mcp/server/dist/index.js dashboard
+```
+
+Die Adresse ist normalerweise `http://127.0.0.1:7420/`. Pro Projekt läuft ein Dashboard. Startet es eine Claude-Session, endet es mit ihr. Es zeigt nur an, ändert nichts und ist nur vom eigenen Rechner aus erreichbar.
+
+## Erkennung des Input-Systems
+
+`unity_status` meldet unter `input`, was eingestellt ist (*Active Input Handling*), ob das Paket installiert ist und welche Skripte noch das alte System lesen. `playtestInput` fasst es zusammen:
+
+| Wert | Bedeutung |
+| --- | --- |
+| `ready` | Simulierte Eingaben kommen an. |
+| `limited` | Die aufgeführten Skripte bemerken sie nicht. Playtests laufen, ihr Bericht enthält eine Warnung. |
+| `unavailable` | Paket oder Einstellung fehlt. Schritte mit Eingaben werden mit einer Anleitung abgelehnt. |
+
+Durchsucht werden die Skripte unter `Assets`, ohne `Editor`-Ordner und Pakete.
+
 ## Beispiel: Playtest
 
 ```json
@@ -72,7 +95,7 @@ Meldet sich ein Agent 20 Minuten lang nicht, werden seine Aufgaben und Sperren f
 
 | Bereich | Tools |
 | --- | --- |
-| Team | `team_join`, `team_status`, `team_note`, `task_plan`, `task_next`, `task_update`, `task_clear`, `lock` |
+| Team | `team_join`, `team_status`, `team_note`, `task_plan`, `task_next`, `task_update`, `task_clear`, `lock`, `dashboard` |
 | Ansehen | `unity_status`, `unity_console`, `unity_hierarchy`, `unity_inspect`, `unity_screenshot` |
 | Ändern | `unity_edit`, `unity_open_scene`, `unity_compile` |
 | Testen | `unity_playtest` |

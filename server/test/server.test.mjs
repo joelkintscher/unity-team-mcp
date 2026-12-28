@@ -136,7 +136,7 @@ test("without Unity the board works and Unity tools explain themselves", async (
   const { client, call } = await connect(t, tempProject(t));
   await call("team_join", { name: "a" });
   await assert.rejects(call("unity_status"), /editor is not running/);
-  assert.equal((await client.listTools()).tools.length, 17);
+  assert.equal((await client.listTools()).tools.length, 18);
   const prompt = await client.getPrompt({ name: "team", arguments: { goal: "a jump" } });
   assert.match(prompt.messages[0].content.text, /a jump/);
 });
