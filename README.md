@@ -27,10 +27,10 @@ npm run build
 
 `hold`, `mouse` and `monkey` only reach scripts that use the *Input System*, not the old Input Manager (`Input.GetKey`). The package detects which one your project uses (see below). `click_ui` needs uGUI.
 
-**3. Register it in Claude Code**
+**3. Register it in Claude Code:** open *Window > Unity MCP* in Unity, press *Copy command* and run it in a terminal. It looks like this:
 
 ```sh
-claude mcp add unity --env UNITY_PROJECT_PATH=/path/to/unity-project -- \
+claude mcp add unity-team --env UNITY_PROJECT_PATH=/path/to/unity-project -- \
   node --disable-warning=ExperimentalWarning /path/to/unity-mcp/server/dist/index.js
 ```
 
@@ -38,7 +38,7 @@ Without `UNITY_PROJECT_PATH`, the server looks for the project from the working 
 
 ## Working as a team
 
-The `team` prompt (`/mcp__unity__team` in Claude Code) takes a goal, plans the tasks, starts subagents and leads them to a final test. Several Claude sessions work just as well, because the board lives in the Unity project.
+The `team` prompt (`/mcp__unity-team__team` in Claude Code) takes a goal, plans the tasks, starts subagents and leads them to a final test. Several Claude sessions work just as well, because the board lives in the Unity project.
 
 There are no built-in agents. Names and roles are free text, and the lead picks them to fit the goal. A task with a role is only picked up automatically by agents with the same role.
 
@@ -55,9 +55,13 @@ What can be locked:
 
 If an agent makes no call for 20 minutes, its tasks and locks are released (change this with `UNITY_MCP_LEASE_MINUTES`).
 
+## Unity window
+
+*Window > Unity MCP* shows whether agents reach the editor, whether playtests can simulate input, and what each agent is working on. It also opens the dashboard and, if necessary, starts it until Unity quits.
+
 ## Live dashboard
 
-Ask Claude for the dashboard (the `dashboard` tool), or start it independently of a session from the Unity project's folder:
+Open it from the Unity window, ask Claude for it (the `dashboard` tool), or start it independently of a session from the Unity project's folder:
 
 ```sh
 node --disable-warning=ExperimentalWarning /path/to/unity-mcp/server/dist/index.js dashboard

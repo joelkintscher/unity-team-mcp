@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { connect, fakeUnity, tempProject } from "./helpers.mjs";
 
 const idle = { playing: false, busy: false, refreshId: "", compileFailed: false, compileErrors: [], activeScene: "Assets/Main.unity", scenes: [] };
@@ -27,6 +29,8 @@ test("parallel server processes never hand out a task twice", async (t) => {
     }),
   );
   assert.deepEqual(taken.toSorted(), ids.toSorted());
+  const team = JSON.parse(readFileSync(join(project, ".unity-mcp", "team.json"), "utf8"));
+  assert.deepEqual([team.done, team.total, team.agents.length], [40, 40, 4], "the Unity window sees the final state");
 });
 
 test("locks protect scene branches across sessions", async (t) => {

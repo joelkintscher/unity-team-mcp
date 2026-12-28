@@ -86,7 +86,7 @@ export class Dashboard {
       sendJson(req, res, await this.state());
     } else if (path === "/api/view") {
       try {
-        const shot = await this.unity.call<{ image: string; mime: string }>("screenshot", { view: "game", size: 1280 }, { timeoutMs: 15_000 });
+        const shot = await this.unity.call<{ image: string; mime: string }>("screenshot", { view: "game", size: 1280, observer: true }, { timeoutMs: 15_000 });
         res.writeHead(200, { "content-type": shot.mime, "cache-control": "no-store" }).end(Buffer.from(shot.image, "base64"));
       } catch (e) {
         res.writeHead(503, { "content-type": "text/plain; charset=utf-8" }).end((e as Error).message);
@@ -119,7 +119,7 @@ export class Dashboard {
 
   private async checkUnity() {
     try {
-      const status = await this.unity.call<object>("status", {}, { timeoutMs: 3000 });
+      const status = await this.unity.call<object>("status", { observer: true }, { timeoutMs: 3000 });
       this.unityState = { connected: true, ...status };
     } catch (e) {
       this.unityState = { connected: false, reason: (e as Error).message };

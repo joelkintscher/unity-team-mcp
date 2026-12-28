@@ -50,7 +50,7 @@ function ctx() {
     const dir = stateDir(project);
     const leaseMinutes = Number(process.env.UNITY_MCP_LEASE_MINUTES || 20);
     if (!(leaseMinutes > 0)) throw new Error("UNITY_MCP_LEASE_MINUTES must be a positive number.");
-    const board = new Board(join(dir, "board.db"), leaseMinutes * 60_000);
+    const board = new Board(join(dir, "board.db"), leaseMinutes * 60_000, Date.now, join(dir, "team.json"));
     let self: string | undefined;
     // Callers that never joined share one identity per connection, so locks still apply to them.
     context = { project, dir, board, unity: new UnityBridge(dir), self: () => (self ??= board.join("solo")) };

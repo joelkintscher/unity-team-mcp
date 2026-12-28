@@ -50,6 +50,7 @@ namespace UnityMcp
 
         private const string PortKey = "UnityMcp.Port";
         private const string TokenKey = "UnityMcp.Token";
+        private const string LastCallKey = "UnityMcp.LastCall";
 
         private static readonly ConcurrentQueue<Job> Queue = new ConcurrentQueue<Job>();
         private static readonly List<Job> Waiting = new List<Job>();
@@ -77,6 +78,12 @@ namespace UnityMcp
         /// <summary>Folder shared with the MCP server.</summary>
         public static readonly string StateDir =
             Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".unity-mcp"));
+
+        /// <summary>0 while agents cannot reach this editor.</summary>
+        public static int Port => listener == null ? 0 : SessionState.GetInt(PortKey, 0);
+
+        /// <summary>EditorApplication.timeSinceStartup of the last call from an agent, or -1.</summary>
+        public static float LastAgentCall => SessionState.GetFloat(LastCallKey, -1);
 
         static Bridge()
         {
@@ -259,6 +266,8 @@ namespace UnityMcp
             while (Queue.TryDequeue(out var job))
             {
                 var next = job;
+                // The dashboard asks for the status all the time; that is not an agent at work.
+                if (next.Params["observer"] == null) SessionState.SetFloat(LastCallKey, (float)EditorApplication.timeSinceStartup);
                 var done = Run(next, () =>
                 {
                     if (next.Command == null || !Commands.TryGetValue(next.Command, out var command))

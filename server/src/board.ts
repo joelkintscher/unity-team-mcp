@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { renameSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { analyzePlan, byUrgency, chainLengths, type PlanAnalysis, type PlanNode } from "./plan.js";
 import { normalizeResource, overlaps } from "./resources.js";
@@ -48,6 +49,8 @@ export class Board {
     file: string,
     private readonly leaseMs: number,
     private readonly now: () => number = Date.now,
+    /** Kept up to date with a summary for the Unity window, which cannot read SQLite. */
+    private readonly summaryFile?: string,
   ) {
     this.db = new DatabaseSync(file);
     this.db.exec("PRAGMA busy_timeout = 5000");
@@ -320,11 +323,34 @@ export class Board {
     this.db.exec(`BEGIN ${mode}`);
     try {
       const result = fn();
+      // Written under the database's write lock, so that processes cannot overwrite newer summaries with older ones.
+      if (mode === "IMMEDIATE") this.writeSummary();
       this.db.exec("COMMIT");
       return result;
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
+    }
+  }
+
+  private writeSummary() {
+    if (!this.summaryFile) return;
+    const tasks = this.tasks();
+    const working = new Map(tasks.filter((t) => t.status === "active").map((t) => [t.assignee, t.title]));
+    const summary = {
+      leaseMs: this.leaseMs,
+      done: tasks.filter((t) => t.status === "done").length,
+      total: tasks.length,
+      agents: this.db
+        .prepare("SELECT id, last_seen FROM agents WHERE last_seen >= ? ORDER BY rowid")
+        .all(this.now() - this.leaseMs)
+        .map((a) => ({ id: a.id, lastSeen: a.last_seen, task: working.get(a.id as string) ?? null })),
+    };
+    try {
+      writeFileSync(`${this.summaryFile}.tmp`, JSON.stringify(summary));
+      renameSync(`${this.summaryFile}.tmp`, this.summaryFile);
+    } catch {
+      // Only a display. Windows refuses the rename while someone reads the file; the next change writes it again.
     }
   }
 
