@@ -40,6 +40,10 @@ namespace UnityMcp
             public Pending Pending;
             public JObject Response;
             public readonly ManualResetEventSlim Done = new ManualResetEventSlim();
+            private int claimed;
+
+            /// <summary>Whoever claims the job first decides whether it runs or is given up.</summary>
+            public bool Claim() => Interlocked.Exchange(ref claimed, 1) == 0;
 
             public void Finish(JObject response)
             {
@@ -84,10 +88,15 @@ namespace UnityMcp
         private static string token;
         private static volatile bool stopping;
         private static int openRequests;
+        private static readonly Stopwatch SinceUpdate = Stopwatch.StartNew();
 
         /// <summary>Folder shared with the MCP server.</summary>
         public static readonly string StateDir =
             Path.GetFullPath(Path.Combine(Application.dataPath, "..", ".unity-mcp"));
+
+        private static readonly string RegistryFile = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".unity-mcp", "editors",
+            Hash128.Compute(StateDir) + ".json");
 
         /// <summary>0 while agents cannot reach this editor.</summary>
         public static int Port => listener == null ? 0 : SessionState.GetInt(PortKey, 0);
@@ -104,6 +113,7 @@ namespace UnityMcp
             {
                 StopListening();
                 File.Delete(Path.Combine(StateDir, "bridge.json"));
+                File.Delete(RegistryFile);
             };
             Listen();
         }
@@ -148,6 +158,10 @@ namespace UnityMcp
             }.ToString(Formatting.None);
             var file = Path.Combine(StateDir, "bridge.json");
             if (!File.Exists(file) || File.ReadAllText(file) != endpoint) File.WriteAllText(file, endpoint);
+
+            // Lets a server that was not started in a project find the editors that are open.
+            Directory.CreateDirectory(Path.GetDirectoryName(RegistryFile));
+            File.WriteAllText(RegistryFile, new JObject { ["project"] = Path.GetDirectoryName(StateDir) }.ToString(Formatting.None));
 
             var active = listener;
             new Thread(() => Accept(active)) { IsBackground = true, Name = "Unity MCP" }.Start();
@@ -253,7 +267,15 @@ namespace UnityMcp
                 Respond(context, 200, Retry());
                 return;
             }
-            job.Done.Wait();
+            while (!job.Done.Wait(500))
+            {
+                // Reading the time from another thread is only a rough check, which is all that is needed.
+                var dialog = SinceUpdate.ElapsedMilliseconds > 2000 ? Dialogs.Describe() : null;
+                if (dialog == null || job.Done.IsSet) continue;
+                var effect = job.Claim() ? "Nothing was done." : "The call had already started, so check what it did.";
+                Respond(context, 200, Error($"Unity waits for the user to answer a dialog: {dialog}. {effect} Ask the user to answer it."));
+                return;
+            }
             Respond(context, 200, job.Response);
         }
 
@@ -274,6 +296,7 @@ namespace UnityMcp
 
         private static void Update()
         {
+            SinceUpdate.Restart();
             foreach (var action in AfterAnswers.ToArray())
             {
                 AfterAnswers.Remove(action);
@@ -293,6 +316,7 @@ namespace UnityMcp
             }
             while (Queue.TryDequeue(out var job))
             {
+                if (!job.Claim()) continue; // Given up because of a dialog.
                 var next = job;
                 // The dashboard asks for the status all the time; that is not an agent at work.
                 if (next.Params["observer"] == null) SessionState.SetFloat(LastCallKey, (float)EditorApplication.timeSinceStartup);

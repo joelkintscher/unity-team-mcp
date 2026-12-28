@@ -1,10 +1,21 @@
 {
   "name": "com.joelkintscher.unity-mcp",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "Unity MCP",
   "description": "Lets AI agents see, edit and playtest this project through the Unity MCP server.",
   "unity": "6000.0",
   "dependencies": {
+    "com.unity.modules.audio": "1.0.0",
+    "com.unity.modules.imageconversion": "1.0.0",
+    "com.unity.modules.imgui": "1.0.0",
+    "com.unity.modules.particlesystem": "1.0.0",
+    "com.unity.modules.screencapture": "1.0.0",
+    "com.unity.modules.terrain": "1.0.0",
     "com.unity.nuget.newtonsoft-json": "3.2.1"
+  },
+  "documentationUrl": "https://github.com/joelkintscher/unity-team#readme",
+  "author": {
+    "name": "Joel Kintscher",
+    "url": "https://github.com/joelkintscher"
   }
 }

@@ -1,5 +1,4 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,14 +32,15 @@ export function tempProject(t) {
   return dir;
 }
 
-/** One MCP client with its own server process, like one Claude session. */
-export async function connect(t, project) {
+/** One MCP client with its own server process, like one Claude session. Without a project, the server has to find one. */
+export async function connect(t, project, cwd = process.cwd()) {
   const client = new Client({ name: "test", version: "1" });
   await client.connect(
     new StdioClientTransport({
       command: process.execPath,
       args: ["--disable-warning=ExperimentalWarning", SERVER],
-      env: { ...process.env, UNITY_PROJECT_PATH: project },
+      cwd,
+      env: { ...process.env, UNITY_PROJECT_PATH: project ?? "" },
     }),
   );
   onEnd(t, () => client.close());
@@ -55,32 +55,4 @@ export async function connect(t, project) {
     }
   };
   return { client, raw, call };
-}
-
-/** Stands in for the Unity plugin and speaks the same protocol. */
-export async function fakeUnity(t, project, handlers) {
-  const calls = [];
-  const token = "secret";
-  let server;
-  let port = 0;
-  const listen = () =>
-    new Promise((resolve) => {
-      server = createServer(async (req, res) => {
-        let body = "";
-        for await (const chunk of req) body += chunk;
-        if (req.headers.authorization !== `Bearer ${token}`) return res.writeHead(401).end('{"ok":false,"error":"Unauthorized."}');
-        const { command, params } = JSON.parse(body);
-        calls.push({ command, params });
-        const answer = await handlers[command](params, req);
-        if (answer !== undefined) res.end(JSON.stringify(answer?.raw ?? { ok: true, result: answer }));
-      }).listen(port, "127.0.0.1", () => {
-        port = server.address().port;
-        resolve();
-      });
-    });
-  const stop = () => new Promise((resolve) => (server.close(resolve), server.closeAllConnections()));
-  await listen();
-  writeFileSync(join(project, ".unity-mcp", "bridge.json"), JSON.stringify({ port, token, pid: process.pid }));
-  onEnd(t, stop);
-  return { calls, stop, listen };
 }

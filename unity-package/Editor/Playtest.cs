@@ -213,7 +213,7 @@ namespace UnityMcp
             performance.Sample();
             try
             {
-                if (failure == null && !(bool)run.Test["allowErrors"] && ConsoleLog.Since(run.ConsoleStart, 2).Count > 0)
+                if (failure == null && !(bool)run.Test["allowErrors"] && ConsoleLog.Since(run.ConsoleStart, 2).Any(e => !e.IsFromEditor()))
                     throw new StepFailed("The console shows errors.");
                 if (script.MoveNext()) return;
                 Leave(failure == null, failure);

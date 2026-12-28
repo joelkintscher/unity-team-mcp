@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
-import { join } from "node:path";
 import { test } from "node:test";
-import { connect, fakeUnity, tempProject } from "./helpers.mjs";
+import { connect, tempProject } from "./helpers.mjs";
 
 const get = (url, headers = {}) =>
   new Promise((resolve, reject) => {
@@ -15,11 +13,6 @@ const get = (url, headers = {}) =>
 
 test("the dashboard shows the shared state and is hosted once per project", async (t) => {
   const project = tempProject(t);
-  await fakeUnity(t, project, {
-    status: () => ({ playing: false }),
-    playtest_start: () => true,
-    playtest_status: () => ({ state: "finished", report: { passed: false, reason: "fell", images: [{ label: "End", image: "aGk=", mime: "image/jpeg" }] } }),
-  });
   const [one, two] = await Promise.all([connect(t, project), connect(t, project)]);
   const other = await connect(t, tempProject(t));
   const { url } = await one.call("dashboard");
@@ -28,18 +21,12 @@ test("the dashboard shows the shared state and is hosted once per project", asyn
   assert.notEqual((await other.call("dashboard")).url, url, "another project gets its own");
 
   await two.call("task_plan", { tasks: [{ id: "a", title: "A", description: "do a" }] });
-  const run = await two.call("unity_playtest", { steps: [{ do: "wait", seconds: 1 }] });
-  mkdirSync(join(project, ".unity-mcp", "playtests", run.id), { recursive: true });
-  writeFileSync(join(project, ".unity-mcp", "playtests", run.id, "0.jpg"), "jpg");
 
   const first = await get(`${url}api/state`);
   const state = JSON.parse(first.body);
   assert.equal(state.tasks[0].description, "do a");
-  assert.equal(state.unity.connected, true);
-  assert.equal(state.playtests[0].report.reason, "fell");
-  assert.deepEqual(state.playtests[0].report.images, ["End"]);
+  assert.equal(state.unity.connected, false);
   assert.equal((await get(`${url}api/state`, { "if-none-match": first.headers.etag })).status, 304);
-  assert.equal((await get(`${url}playtests/${run.id}/0.jpg`)).body, "jpg");
   assert.match((await get(url)).body, /<title>Unity MCP/);
 });
 

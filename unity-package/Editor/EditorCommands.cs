@@ -18,7 +18,11 @@ namespace UnityMcp
 
         static EditorCommands()
         {
-            CompilationPipeline.compilationStarted += _ => SessionState.SetString(ErrorsKey, "[]");
+            CompilationPipeline.compilationStarted += _ =>
+            {
+                SessionState.SetString(ErrorsKey, "[]");
+                ConsoleLog.ForgetCompileErrors();
+            };
             CompilationPipeline.assemblyCompilationFinished += (_, messages) =>
             {
                 var errors = CompileErrors();

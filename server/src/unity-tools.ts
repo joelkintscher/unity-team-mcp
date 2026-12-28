@@ -196,7 +196,8 @@ export function registerUnityTools(server: Server) {
     {
       description:
         "Find problems in the open scenes and optionally all prefabs: missing scripts, broken references, missing prefabs, pink " +
-        "materials, fields nobody assigned, missing EventSystem or camera, several audio listeners. Run it before finishing a task.",
+        "materials, fields nobody assigned, missing EventSystem or camera, several audio listeners. Objects of one scene or prefab " +
+        "that share a problem are counted, not listed. Run it before finishing a task.",
       inputSchema: {
         prefabs: z.boolean().default(false).describe("Also check every prefab in Assets"),
         limit: z.number().int().min(1).max(500).default(100),

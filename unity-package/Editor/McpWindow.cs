@@ -14,6 +14,8 @@ namespace UnityMcp
     {
         private const string ScriptKey = "UnityMcp.ServerScript";
         private const string DashboardPidKey = "UnityMcp.DashboardPid";
+        private const double GoneAfterSeconds = 120; // Without a task. Same as in server/public/dashboard.html.
+        private const string ProjectPage = "https://github.com/joelkintscher/unity-team";
 
         private static readonly Color Good = new Color(0.42f, 0.78f, 0.58f);
         private static readonly Color Warn = new Color(0.93f, 0.71f, 0.33f);
@@ -25,8 +27,11 @@ namespace UnityMcp
         private double nextRefresh;
         private Vector2 scroll;
         private string script;
-        private bool openingDashboard;
-        private string dashboardProblem;
+        // Unity would keep these across script reloads otherwise, and turn null into "".
+        [NonSerialized] private bool openingDashboard;
+        [NonSerialized] private string dashboardUrl;
+        [NonSerialized] private double nextSearch;
+        [NonSerialized] private string dashboardProblem;
 
         private static string Project => Path.GetDirectoryName(Path.GetFullPath(Application.dataPath)).Replace('\\', '/');
 
@@ -53,14 +58,27 @@ namespace UnityMcp
         {
             script = FindScript();
             nextRefresh = 0;
+            // OnInspectorUpdate does not run while Unity is in the background, which is when agents work.
+            EditorApplication.update += Refresh;
         }
 
-        private void OnInspectorUpdate()
+        private void OnDisable() => EditorApplication.update -= Refresh;
+
+        private void Refresh()
         {
             if (EditorApplication.timeSinceStartup < nextRefresh) return;
             nextRefresh = EditorApplication.timeSinceStartup + 1;
             ReadTeam();
+            FindDashboard();
             Repaint();
+        }
+
+        /// <summary>An agent may start or end the dashboard at any time.</summary>
+        private async void FindDashboard()
+        {
+            if (openingDashboard || EditorApplication.timeSinceStartup < nextSearch) return;
+            nextSearch = EditorApplication.timeSinceStartup + 5;
+            dashboardUrl = await DashboardLauncher.Find(Project);
         }
 
         private void OnGUI()
@@ -103,6 +121,11 @@ namespace UnityMcp
             using (new EditorGUI.DisabledScope(openingDashboard || script == null))
                 if (GUILayout.Button(openingDashboard ? "Starting..." : "Open dashboard in browser", GUILayout.Height(26)))
                     OpenDashboard();
+            if (dashboardUrl != null)
+            {
+                if (EditorGUILayout.LinkButton(dashboardUrl)) Application.OpenURL(dashboardUrl);
+            }
+            else if (script != null) EditorGUILayout.LabelField("Not running. The button starts it.", EditorStyles.miniLabel);
             if (script == null) EditorGUILayout.LabelField("Needs the server, see Setup.", EditorStyles.miniLabel);
             if (dashboardProblem != null) EditorGUILayout.HelpBox(dashboardProblem, MessageType.Error);
         }
@@ -122,9 +145,9 @@ namespace UnityMcp
             foreach (var agent in agents ?? new JArray())
             {
                 var idle = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - (long)agent["lastSeen"]) / 1000.0;
-                if (idle * 1000 > (double)team["leaseMs"]) continue;
-                shown++;
                 var task = (string)agent["task"];
+                if (idle > (task != null ? (double)team["leaseMs"] / 1000 : GoneAfterSeconds)) continue;
+                shown++;
                 Row(task != null ? Good : Idle, (string)agent["id"], Ago(idle));
                 using (new EditorGUI.IndentLevelScope(2))
                     EditorGUILayout.LabelField(task ?? "No task", EditorStyles.wordWrappedMiniLabel);
@@ -137,7 +160,7 @@ namespace UnityMcp
             if (script == null)
             {
                 EditorGUILayout.HelpBox(
-                    "The server was not found. Run \"npm install\" and \"npm run build\" in the server folder of unity-mcp, " +
+                    "The server was not found. Run \"npm install\" and \"npm run build\" in the server folder of unity-team, " +
                     "then search again or choose server/dist/index.js yourself.", MessageType.Info);
             }
             else
@@ -169,6 +192,7 @@ namespace UnityMcp
                     GUIUtility.ExitGUI(); // The dialog invalidates the current layout.
                 }
             }
+            if (EditorGUILayout.LinkButton("Project page and instructions")) Application.OpenURL(ProjectPage);
         }
 
         private async void OpenDashboard()
@@ -190,6 +214,7 @@ namespace UnityMcp
                         }
                     }
                 }
+                dashboardUrl = url;
                 if (url != null) Application.OpenURL(url);
                 else dashboardProblem = "The dashboard did not start. Check that Node.js 22.13 or later is installed, or ask Claude for the dashboard.";
             }

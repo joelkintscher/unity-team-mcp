@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using UnityEditor;
@@ -18,10 +19,21 @@ namespace UnityMcp
             public string Message;
             public string Stack;
             public int Count;
+
+            /// <summary>
+            /// Whether it comes from the editor alone. Unity has bugs of its own, for example in its search of new projects.
+            /// </summary>
+            public bool IsFromEditor()
+            {
+                var lines = Stack.Split('\n').Select(l => l.Trim()).Where(l => l != "").ToArray();
+                return lines.Any(l => l.StartsWith("UnityEditor.")) &&
+                       lines.All(l => l.StartsWith("UnityEditor.") || l.StartsWith("UnityEngine.") || l.StartsWith("System."));
+            }
         }
 
         private const string Key = "UnityMcp.Console";
         private const int Capacity = 500;
+        private static readonly Regex CompileError = new Regex(@"^\S.*\(\d+,\d+\): error \w+:");
 
         private static readonly object Gate = new object();
         private static readonly LinkedList<Entry> Entries = new LinkedList<Entry>();
@@ -41,6 +53,19 @@ namespace UnityMcp
             {
                 lock (Gate) SessionState.SetString(Key, JsonConvert.SerializeObject(Entries));
             };
+        }
+
+        /// <summary>Unity reports the ones that are still there again.</summary>
+        public static void ForgetCompileErrors()
+        {
+            lock (Gate)
+            {
+                foreach (var entry in Entries.Where(e => e.Level == 2 && CompileError.IsMatch(e.Message)).ToArray())
+                {
+                    ByText.Remove(TextOf(entry));
+                    Entries.Remove(entry);
+                }
+            }
         }
 
         public static int LastSeq

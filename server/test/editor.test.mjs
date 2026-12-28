@@ -1,15 +1,19 @@
-// Runs in a real Unity editor: open a project with the package in Unity, then
-//   UNITY_PROJECT_PATH=/path/to/project npm run test:editor
-// Everything happens in Assets/UnityTeamTest, which is deleted afterwards. The open scenes must be saved and the board empty.
+// Runs in a real Unity editor: open the folder test-project in Unity, then run npm run test:editor.
+// To use a copy of another project instead, open it and set UNITY_PROJECT_PATH. Everything happens in Assets/UnityTeamTest,
+// which is deleted afterwards. The open scenes must be saved and the task board empty.
 import assert from "node:assert/strict";
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { after, before, describe, it as test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { connect, onEnd } from "./helpers.mjs";
+import { isOpen } from "../dist/project.js";
+import { connect } from "./helpers.mjs";
 
-const PROJECT = process.env.UNITY_PROJECT_PATH;
-const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TEST_PROJECT = join(HERE, "..", "..", "test-project");
+const PROJECT = process.env.UNITY_PROJECT_PATH || (isOpen(join(TEST_PROJECT, ".unity-mcp")) ? TEST_PROJECT : undefined);
+const FIXTURES = join(HERE, "fixtures");
 const ROOT = "Assets/UnityTeamTest";
 const SCENE = `${ROOT}/Main.unity`;
 
@@ -18,7 +22,7 @@ const read = (path) => readFileSync(file(path), "utf8");
 const write = (path, content) => writeFileSync(file(path), content);
 const json = (result) => JSON.parse(result.content[0].text);
 
-describe("the package in a real editor", { skip: PROJECT ? false : "needs UNITY_PROJECT_PATH", concurrency: 1 }, () => {
+describe("the package in a real editor", { skip: PROJECT ? false : "needs test-project to be open in Unity", concurrency: 1 }, () => {
   const session = {};
   let u;
   let previousScenes;
@@ -149,7 +153,9 @@ describe("the package in a real editor", { skip: PROJECT ? false : "needs UNITY_
     assert.match(problems.join("\n"), /#Broken: MeshRenderer has an empty material slot/);
     assert.match(problems.join("\n"), /m_Materials.*refers to something that no longer exists/);
     assert.deepEqual(unassignedFields, [`${SCENE}#Broken: TeamTestHero.target`]);
-    await u.edit({ op: "delete", path: "Broken" }, { op: "save_scene" });
+    await u.edit({ op: "create", path: "Twin", components: { TeamTestHero: {} } }, { op: "save_scene" });
+    assert.deepEqual((await u.call("unity_check")).unassignedFields, [`${SCENE}#Broken: TeamTestHero.target (and 1 more here)`]);
+    await u.edit({ op: "delete", path: "Broken" }, { op: "delete", path: "Twin" }, { op: "save_scene" });
   });
 
   test("screenshots show something", async () => {
@@ -169,6 +175,8 @@ describe("the package in a real editor", { skip: PROJECT ? false : "needs UNITY_
     assert.equal(broken.ok, false);
     assert.match(broken.errors.join(), /CS0103/);
     await assert.rejects(u.call("unity_playtest", { steps: [{ do: "wait", seconds: 1 }] }), /do not compile/);
+    assert.deepEqual((await u.call("team_status")).locks, [], "a playtest that cannot start releases the editor");
+    assert.match(JSON.stringify(await u.call("unity_console", { level: "error" })), /CS0103/);
     write(`${ROOT}/Extra.cs`, "class TeamTestExtra { }");
     let busy = true;
     const asking = Array.from({ length: 4 }, async () => {
@@ -178,6 +186,7 @@ describe("the package in a real editor", { skip: PROJECT ? false : "needs UNITY_
     });
     assert.deepEqual(await u.call("unity_compile"), { ok: true, errors: [] });
     busy = false;
+    assert.doesNotMatch(JSON.stringify(await u.call("unity_console", { level: "error" })), /CS0103/, "fixed errors are gone");
     for (const answers of await Promise.all(asking)) assert.ok(answers > 0);
   });
 
@@ -247,6 +256,78 @@ describe("the package in a real editor", { skip: PROJECT ? false : "needs UNITY_
     write(SCENE, read(SCENE).replace("m_Name: FromDisk", "m_Name: Again"));
     await assert.rejects(u.call("unity_compile", { timeout: 30 }), /changed on disk and also has unsaved changes/);
     await u.edit({ op: "delete", path: "InUnity" }, { op: "save_scene" });
+  });
+
+  test("locks protect scene branches, prefabs and assets from other agents", async (t) => {
+    const other = await connect(t, PROJECT);
+    const { agent } = await u.call("team_join", { name: "level" });
+    const prefab = `${ROOT}/Locked.prefab`;
+    await u.edit(
+      { op: "create", path: "Level" }, { op: "create", path: "Level/Tree" }, { op: "create", path: "Player" },
+      { op: "create", path: "Locked" }, { op: "create", path: "Locked/Hand" }, { op: "create", path: "Locked/Foot" },
+      { op: "save_prefab", path: "Locked", asset: prefab }, { op: "save_scene" },
+    );
+    const resources = [`${SCENE}#Level`, `${prefab}#Locked/Hand`, `${ROOT}/Art`];
+    await u.call("lock", { agent, action: "acquire", resources });
+    const before = await u.tree();
+    const scene = (op) => other.call("unity_edit", { scene: SCENE, ops: [op] });
+    await assert.rejects(scene({ op: "transform", path: "Level/Tree", position: [1, 0, 0] }), /locked by level-/);
+    await assert.rejects(scene({ op: "move", path: "Player", parent: "Level" }), /locked/);
+    await assert.rejects(scene({ op: "rename", path: "Player", name: "Level" }), /locked/);
+    const inPrefab = (path) => other.call("unity_edit", { prefab, ops: [{ op: "delete", path }] });
+    await assert.rejects(inPrefab("Locked/Hand"), /locked by level-/);
+    await assert.rejects(
+      other.call("unity_edit_assets", { ops: [{ op: "create_material", asset: `${ROOT}/Art/New.mat` }] }), /locked by level-/);
+    assert.equal(await u.tree(), before);
+    await inPrefab("Locked/Foot");
+    assert.doesNotMatch(await u.tree({ prefab }), /Foot/);
+    await scene({ op: "delete", path: "Player" });
+    await u.call("lock", { agent, action: "release", resources });
+    await u.edit({ op: "delete", path: "Level" }, { op: "delete", path: "Locked" }, { op: "save_scene" });
+  });
+
+  test("a playtest keeps others out, opens the gate and shows up on the dashboard", async (t) => {
+    const other = await connect(t, PROJECT);
+    const { agent } = await u.call("team_join", { name: "qa" });
+    await u.call("task_plan", { tasks: [{ id: "jump", title: "Jump", description: "d", requiresPlaytest: true }] });
+    await u.call("task_next", { agent });
+    const finish = () => u.call("task_update", { agent, task: "jump", status: "done" });
+    await assert.rejects(finish(), /passing playtest/);
+    const { url } = await other.call("dashboard");
+    const running = u.raw("unity_playtest", { agent, steps: [{ do: "wait", seconds: 2 }, { do: "screenshot", label: "End" }] });
+    await new Promise((r) => setTimeout(r, 700));
+    await assert.rejects(other.call("unity_edit", { scene: SCENE, ops: [{ op: "create", path: "X" }] }), /"editor" is locked by qa-/);
+    const report = json(await running);
+    assert.equal(report.passed, true);
+    await finish();
+    const state = await (await fetch(`${url}api/state`)).json();
+    assert.equal(state.unity.connected, true);
+    const shown = state.playtests.find((p) => p.id === report.id);
+    assert.equal(shown.report.passed, true);
+    const picture = await fetch(`${url}playtests/${report.id}/0.jpg`);
+    assert.ok(picture.ok && (await picture.arrayBuffer()).byteLength > 1000);
+    await u.call("task_clear", { everything: true });
+  });
+
+  test("a dialog is reported at once instead of blocking the agents", { skip: process.platform !== "win32" }, async () => {
+    const asking = u.call("unity_call", { method: "TeamTestTools.Ask", args: [9] }).catch((e) => e);
+    await new Promise((r) => setTimeout(r, 500));
+    const started = Date.now();
+    await assert.rejects(
+      u.call("unity_edit", { scene: SCENE, ops: [{ op: "create", path: "Late" }] }), /dialog: Team test - Really\? \[Yes\] \[No\]\. Nothing was done/);
+    assert.ok(Date.now() - started < 6000, `took ${Date.now() - started} ms`);
+    assert.match((await asking).message, /dialog: Team test.*already started/);
+    let status;
+    for (let i = 0; i < 40 && !status; i++) status = await u.call("unity_status").catch(() => new Promise((r) => setTimeout(r, 300)));
+    assert.ok(status, "works again after the answer");
+    assert.doesNotMatch(await u.tree(), /Late/, "what was given up does not happen later");
+  });
+
+  test("a server that was not started in a project finds the open one", async (t) => {
+    const { call } = await connect(t, undefined, tmpdir());
+    const found = await call("unity_status").catch((e) => e);
+    if (found instanceof Error) assert.match(found.message, /Several projects are open.*UNITY_PROJECT_PATH/);
+    else assert.equal(found.project, basename(PROJECT));
   });
 
   test("two agents share a scene, and one task can be undone with the scene open", async (t) => {

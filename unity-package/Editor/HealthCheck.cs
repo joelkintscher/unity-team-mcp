@@ -12,22 +12,49 @@ namespace UnityMcp
     {
         private const double StepSeconds = 0.05;
 
+        /// <summary>Lists each finding once per scene or prefab, however many objects share it.</summary>
         private class Findings
         {
-            public readonly List<string> Problems = new List<string>();
-            public readonly List<string> Unassigned = new List<string>();
+            private readonly Dictionary<string, int> more = new Dictionary<string, int>();
+            private readonly List<(string key, string text)> entries = new List<(string, string)>();
+
+            public int Count => entries.Count;
+
+            public void Add(string text) => entries.Add((text, text));
+
+            public void Add(string container, Transform at, string what)
+            {
+                var key = $"{container}\n{what}";
+                if (more.ContainsKey(key))
+                {
+                    more[key]++;
+                    return;
+                }
+                more[key] = 0;
+                entries.Add((key, $"{container}#{Scenes.PathOf(at)}: {what}"));
+            }
+
+            public JArray ToJson(int limit) => new JArray(entries.Take(limit).Select(e =>
+                more.TryGetValue(e.key, out var n) && n > 0 ? $"{e.text} (and {n} more here)" : e.text));
+        }
+
+        private class Report
+        {
+            public readonly Findings Problems = new Findings();
+            public readonly Findings Unassigned = new Findings();
+            public readonly Findings Notes = new Findings();
         }
 
         public static object Run(JObject p)
         {
             var limit = (int?)p["limit"] ?? 100;
-            var findings = new Findings();
+            var report = new Report();
             foreach (var scene in Scenes.Open())
             {
                 var where = scene.path == "" ? "(unsaved scene)" : scene.path;
-                foreach (var root in scene.GetRootGameObjects()) Inspect(root, where, findings);
+                foreach (var root in scene.GetRootGameObjects()) Inspect(root, where, report);
             }
-            InspectSetup(findings);
+            InspectSetup(report);
 
             var prefabs = (bool?)p["prefabs"] ?? false
                 ? AssetDatabase.FindAssets("t:Prefab", new[] { "Assets" }).Select(AssetDatabase.GUIDToAssetPath).ToArray()
@@ -42,57 +69,57 @@ namespace UnityMcp
                     {
                         var path = prefabs[next++];
                         var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(path);
-                        if (prefab == null) findings.Problems.Add($"{path}: the prefab cannot be loaded");
-                        else Inspect(prefab, path, findings);
+                        if (prefab == null) report.Problems.Add($"{path}: the prefab cannot be loaded");
+                        else Inspect(prefab, path, report);
                     }
                     if (next < prefabs.Length) return null;
                     return new JObject
                     {
-                        ["ok"] = findings.Problems.Count == 0,
-                        ["problems"] = new JArray(findings.Problems.Take(limit)),
-                        ["unassignedFields"] = new JArray(findings.Unassigned.Take(limit)),
-                        ["omitted"] = Math.Max(0, findings.Problems.Count - limit) + Math.Max(0, findings.Unassigned.Count - limit),
+                        ["ok"] = report.Problems.Count == 0,
+                        ["problems"] = report.Problems.ToJson(limit),
+                        ["unassignedFields"] = report.Unassigned.ToJson(limit),
+                        ["notes"] = report.Notes.ToJson(limit),
+                        ["omitted"] = Math.Max(0, report.Problems.Count - limit) + Math.Max(0, report.Unassigned.Count - limit),
                         ["prefabsChecked"] = prefabs.Length,
                     };
                 },
             };
         }
 
-        private static void Inspect(GameObject root, string container, Findings findings)
+        private static void Inspect(GameObject root, string container, Report report)
         {
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
             {
                 var o = t.gameObject;
-                string where = null;
-                string Where() => where ??= $"{container}#{Scenes.PathOf(t)}";
+                void Problem(string what) => report.Problems.Add(container, t, what);
 
                 // Applies to everything inside of the instance; its root is enough.
                 if (PrefabUtility.IsPrefabAssetMissing(o) && (t.parent == null || !PrefabUtility.IsPrefabAssetMissing(t.parent.gameObject)))
-                    findings.Problems.Add($"{Where()}: its prefab no longer exists");
+                    Problem("its prefab no longer exists");
                 foreach (var component in o.GetComponents<Component>())
                 {
                     if (component == null)
                     {
-                        findings.Problems.Add($"{Where()}: missing script");
+                        Problem("missing script");
                         continue;
                     }
-                    if (component is Renderer renderer) InspectMaterials(renderer, Where, findings);
-                    InspectReferences(component, Where, findings);
+                    if (component is Renderer renderer) InspectMaterials(renderer, Problem);
+                    InspectReferences(component, Problem, field => report.Unassigned.Add(container, t, field));
                 }
             }
         }
 
-        private static void InspectMaterials(Renderer renderer, Func<string> where, Findings findings)
+        private static void InspectMaterials(Renderer renderer, Action<string> problem)
         {
             if (renderer is ParticleSystemRenderer) return; // Often has an unused trail slot.
             var materials = renderer.sharedMaterials;
-            if (materials.Any(m => m == null)) findings.Problems.Add($"{where()}: {renderer.GetType().Name} has an empty material slot");
+            if (materials.Any(m => m == null)) problem($"{renderer.GetType().Name} has an empty material slot");
             foreach (var m in materials)
                 if (m != null && (m.shader == null || m.shader.name == "Hidden/InternalErrorShader"))
-                    findings.Problems.Add($"{where()}: material {m.name} has a broken shader and shows up pink");
+                    problem($"material {m.name} has a broken shader and shows up pink");
         }
 
-        private static void InspectReferences(Component component, Func<string> where, Findings findings)
+        private static void InspectReferences(Component component, Action<string> problem, Action<string> unassigned)
         {
             // Fields left empty are only worth mentioning in the project's own scripts.
             var own = component is MonoBehaviour script &&
@@ -104,9 +131,9 @@ namespace UnityMcp
                 for (var enter = true; property.NextVisible(enter); enter = property.propertyType == SerializedPropertyType.Generic)
                 {
                     if (property.propertyType != SerializedPropertyType.ObjectReference || property.objectReferenceValue != null) continue;
-                    var field = $"{where()}: {component.GetType().Name}.{property.propertyPath}";
-                    if (IsBroken(property)) findings.Problems.Add($"{field} refers to something that no longer exists");
-                    else if (own) findings.Unassigned.Add(field);
+                    var field = $"{component.GetType().Name}.{property.propertyPath}";
+                    if (IsBroken(property)) problem($"{field} refers to something that no longer exists");
+                    else if (own) unassigned(field);
                 }
             }
         }
@@ -119,18 +146,18 @@ namespace UnityMcp
             property.objectReferenceInstanceIDValue != 0;
 #endif
 
-        private static void InspectSetup(Findings findings)
+        private static void InspectSetup(Report report)
         {
             var roots = Scenes.Open().SelectMany(s => s.GetRootGameObjects()).ToArray();
             T[] All<T>() where T : Component => roots.SelectMany(r => r.GetComponentsInChildren<T>()).ToArray();
 
-            if (All<Camera>().All(c => !c.enabled)) findings.Problems.Add("Setup: no active camera in the open scenes");
+            if (All<Camera>().All(c => !c.enabled)) report.Notes.Add("No active camera in the open scenes; fine if one is created at the start");
             var listeners = All<AudioListener>().Count(l => l.enabled);
-            if (listeners > 1) findings.Problems.Add($"Setup: {listeners} active audio listeners; there should be one");
+            if (listeners > 1) report.Problems.Add($"Setup: {listeners} active audio listeners; there should be one");
             // By name, because uGUI is an optional package.
             var types = All<MonoBehaviour>().Where(b => b != null).Select(b => b.GetType().Name).ToArray();
             if (types.Contains("GraphicRaycaster") && !types.Contains("EventSystem"))
-                findings.Problems.Add("Setup: there is a UI canvas but no EventSystem, so UI cannot be clicked");
+                report.Problems.Add("Setup: there is a UI canvas but no EventSystem, so UI cannot be clicked");
         }
     }
 }

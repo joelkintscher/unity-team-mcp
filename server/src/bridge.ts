@@ -2,11 +2,11 @@ import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isOpen } from "./project.js";
 
 interface Endpoint {
   port: number;
   token: string;
-  pid: number;
 }
 
 export class UnityError extends Error {}
@@ -61,18 +61,10 @@ export class UnityBridge {
   }
 
   private endpoint(): Endpoint {
-    let endpoint: Endpoint;
-    try {
-      endpoint = JSON.parse(readFileSync(join(this.dir, "bridge.json"), "utf8"));
-      process.kill(endpoint.pid, 0);
-    } catch (e) {
-      // EPERM means the process exists but belongs to someone else.
-      if ((e as NodeJS.ErrnoException).code !== "EPERM") {
-        throw new UnityError("The Unity editor is not running with this project, or the Unity MCP package is not installed in it.");
-      }
-      endpoint = JSON.parse(readFileSync(join(this.dir, "bridge.json"), "utf8"));
+    if (!isOpen(this.dir)) {
+      throw new UnityError("The Unity editor is not running with this project, or the Unity MCP package is not installed in it.");
     }
-    return endpoint;
+    return JSON.parse(readFileSync(join(this.dir, "bridge.json"), "utf8"));
   }
 
   private post(to: Endpoint, body: object, timeoutMs: number): Promise<{ ok: boolean; retry?: boolean; result?: unknown; error: string }> {

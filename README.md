@@ -38,7 +38,7 @@ claude mcp add unity-team --env UNITY_PROJECT_PATH=/path/to/unity-project -- \
   node --disable-warning=ExperimentalWarning /path/to/unity-team/server/dist/index.js
 ```
 
-Without `UNITY_PROJECT_PATH`, the server looks for the project from the working directory upwards.
+Without `UNITY_PROJECT_PATH`, the server looks for the project from the working directory upwards, and then for the one that is open in Unity. That way one entry in the settings of a client such as Codex works for every project, as long as only one is open.
 
 ## Working as a team
 
@@ -69,7 +69,7 @@ Only files among the task's resources are covered, up to 200 MB per task. This d
 
 ## Unity window
 
-*Window > Unity MCP* shows whether agents reach the editor, whether playtests can simulate input, and what each agent is working on. It also opens the dashboard and, if necessary, starts it until Unity quits.
+*Window > Unity MCP* shows whether agents reach the editor, whether playtests can simulate input, and what each agent is working on. It has a link to the dashboard and starts it if necessary; it then runs until Unity quits.
 
 ## Live dashboard
 
@@ -128,6 +128,7 @@ It searches the scripts under `Assets`, except `Editor` folders and packages.
 - Locks apply to the `unity_*` tools. An agent that edits files with its own tools has to respect them by itself; the server's instructions tell it to.
 - All agents share one editor, so compiling and playtests run one after another.
 - `click_ui` triggers the click directly and does not check whether something covers the element.
+- While Unity waits for the user to answer a dialog, nothing else works. On Windows, every call then says at once what the dialog asks.
 - If an open scene changes on disk, `unity_compile` loads it again. If it also has unsaved changes, the call fails, because one version would be lost.
 - Game screenshots outside play mode do not show *Screen Space - Overlay* UI.
 
@@ -146,10 +147,10 @@ The package only accepts local connections with a random token per editor sessio
 cd server && npm test
 ```
 
-This tests the server. To test the Unity package as well, open a project that has it in Unity, save the open scenes and run:
+This tests the server. The Unity package is tested in a real editor: open the folder `test-project` in Unity, then run
 
 ```sh
-UNITY_PROJECT_PATH=/path/to/unity-project npm run test:editor
+npm run test:editor
 ```
 
-These tests use the running editor. They work in `Assets/UnityTeamTest`, which they delete afterwards, and open your scenes again. The task board must be empty.
+The tests work in `Assets/UnityTeamTest`, which they delete afterwards. To use a copy of your own project instead, open it, save its scenes and set `UNITY_PROJECT_PATH`.

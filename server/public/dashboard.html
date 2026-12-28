@@ -143,7 +143,7 @@ function renderHeader(tasks) {
 
 function renderAgents(tasks) {
   const working = new Map(tasks.filter((t) => t.state === "active").map((t) => [t.assignee, t.title]));
-  const present = state.agents.filter((a) => working.has(a.id) || Date.now() - a.lastSeen < state.leaseMs);
+  const present = state.agents.filter((a) => working.has(a.id) || Date.now() - a.lastSeen < 120_000);
   $("agents").replaceChildren(
     ...present.map((a) =>
       el("li", { class: "row" },
