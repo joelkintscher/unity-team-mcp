@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEditor.TestTools.TestRunner.Api;
@@ -27,6 +28,12 @@ namespace UnityMcp
         }
 
         public void Cancel(string run) => TestRunnerApi.CancelTestRun(run);
+
+        // Not public, but nothing else tells when the framework is done. Without it, results count as the end.
+        public bool Busy => IsRunActive?.Invoke(null, null) is true;
+
+        private static readonly MethodInfo IsRunActive = typeof(TestRunnerApi).GetMethod(
+            "IsRunActive", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public, null, new System.Type[0], null);
 
         public void RunStarted(ITestAdaptor tests) { }
         public void TestStarted(ITestAdaptor test) { }

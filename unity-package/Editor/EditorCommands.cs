@@ -47,6 +47,7 @@ namespace UnityMcp
         public static JToken Refresh(JObject p)
         {
             RequireEditMode();
+            SceneFiles.ReloadChanged();
             var id = (string)p["id"];
             Bridge.AfterAnswer(() =>
             {
@@ -87,29 +88,11 @@ namespace UnityMcp
             return result;
         }
 
-        /// <summary>
-        /// Loads open scenes again after their files changed outside of Unity. Must happen before the next import, which
-        /// would ask the user what to do and block the editor until they answer.
-        /// </summary>
+        /// <summary>Loads open scenes again after their files changed outside of Unity. Must happen before the next import.</summary>
         public static JToken ReloadScenes(JObject p)
         {
             RequireEditMode();
-            var changed = p["scenes"].Select(s => (string)s).ToArray();
-            var active = SceneManager.GetActiveScene().path;
-            foreach (var scene in Scenes.Open().Where(s => changed.Contains(s.path)).ToArray())
-            {
-                var path = scene.path;
-                var exists = File.Exists(path);
-                if (SceneManager.sceneCount > 1)
-                {
-                    EditorSceneManager.CloseScene(scene, true);
-                    if (exists) EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
-                }
-                else if (exists) EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
-                else EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            }
-            var restored = Scenes.Open().FirstOrDefault(s => s.path == active);
-            if (restored.IsValid()) SceneManager.SetActiveScene(restored);
+            SceneFiles.Reload(p["scenes"].Select(s => (string)s).ToArray());
             return true;
         }
 

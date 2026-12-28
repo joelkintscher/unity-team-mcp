@@ -12,7 +12,7 @@ An MCP server for Unity 6 that lets several AI agents work on one project at the
 - **Extensible:** agents can write the editor tools they lack and call them.
 - **Dashboard:** progress, agents, tasks, playtest pictures and activity on one small page.
 
-> **Status:** The Unity package compiles without warnings against Unity 6.0 and 6.3, the Input System, uGUI and the Test Framework. The automated tests run its real code, but in a small stand-in for the editor (`fake-editor`). It has **not yet run in a real Unity editor**. Screenshots, the Unity window and simulated input are the least tested parts.
+> **Status:** Tested in the real editor of Unity 6.6 (6000.6.12f1) on Windows, with the Input System, uGUI, URP and the Test Framework, also while Unity is in the background. On macOS and Linux, only the server has been tested.
 
 ## Installation
 
@@ -128,6 +128,7 @@ It searches the scripts under `Assets`, except `Editor` folders and packages.
 - Locks apply to the `unity_*` tools. An agent that edits files with its own tools has to respect them by itself; the server's instructions tell it to.
 - All agents share one editor, so compiling and playtests run one after another.
 - `click_ui` triggers the click directly and does not check whether something covers the element.
+- If an open scene changes on disk, `unity_compile` loads it again. If it also has unsaved changes, the call fails, because one version would be lost.
 - Game screenshots outside play mode do not show *Screen Space - Overlay* UI.
 
 ## Architecture
@@ -145,4 +146,10 @@ The package only accepts local connections with a random token per editor sessio
 cd server && npm test
 ```
 
-With the .NET 8 SDK installed, this also runs the Unity package in `fake-editor`: a small stand-in that has scenes, prefabs, assets, undo, play mode and script reloads, but no graphics. Without the SDK, those tests are skipped.
+This tests the server. To test the Unity package as well, open a project that has it in Unity, save the open scenes and run:
+
+```sh
+UNITY_PROJECT_PATH=/path/to/unity-project npm run test:editor
+```
+
+These tests use the running editor. They work in `Assets/UnityTeamTest`, which they delete afterwards, and open your scenes again. The task board must be empty.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Newtonsoft.Json.Linq;
@@ -102,6 +103,7 @@ namespace UnityMcp
 
             var tile = size / 2;
             var sheet = new Texture2D(tile * 2, tile * 2, TextureFormat.RGB24, false);
+            var show = HideOthers(renderers);
             try
             {
                 return WithCamera(camera =>
@@ -110,9 +112,8 @@ namespace UnityMcp
                     var distance = radius / Mathf.Sin(camera.fieldOfView * 0.5f * Mathf.Deg2Rad) * 1.1f;
                     camera.clearFlags = CameraClearFlags.SolidColor;
                     camera.backgroundColor = new Color(0.35f, 0.37f, 0.4f);
-                    // Hides whatever stands between the camera and the object.
                     camera.nearClipPlane = Mathf.Max(distance - radius * 1.05f, 0.001f);
-                    camera.farClipPlane = distance + radius * 20;
+                    camera.farClipPlane = distance + radius * 1.05f;
 
                     var directions = new[] { Vector3.back, Vector3.right, Vector3.up, new Vector3(1, 0.8f, -1).normalized };
                     for (var i = 0; i < directions.Length; i++)
@@ -127,8 +128,31 @@ namespace UnityMcp
             }
             finally
             {
+                show();
                 Object.DestroyImmediate(sheet);
             }
+        }
+
+        /// <summary>Keeps the surroundings out of the picture. Returns what shows them again; nothing of this is saved.</summary>
+        private static Action HideOthers(Renderer[] shown)
+        {
+            var roots = Scenes.Open().SelectMany(s => s.GetRootGameObjects()).ToArray();
+            var keep = new HashSet<Renderer>(shown);
+            var others = roots.SelectMany(r => r.GetComponentsInChildren<Renderer>())
+                .Where(r => !r.forceRenderingOff && !keep.Contains(r)).ToArray();
+            var terrains = roots.SelectMany(r => r.GetComponentsInChildren<Terrain>())
+                .Select(t => (terrain: t, ground: t.drawHeightmap, plants: t.drawTreesAndFoliage)).ToArray();
+            foreach (var renderer in others) renderer.forceRenderingOff = true;
+            foreach (var t in terrains) t.terrain.drawHeightmap = t.terrain.drawTreesAndFoliage = false;
+            return () =>
+            {
+                foreach (var renderer in others) renderer.forceRenderingOff = false;
+                foreach (var t in terrains)
+                {
+                    t.terrain.drawHeightmap = t.ground;
+                    t.terrain.drawTreesAndFoliage = t.plants;
+                }
+            };
         }
 
         private static byte[] WithCamera(Func<Camera, byte[]> render)

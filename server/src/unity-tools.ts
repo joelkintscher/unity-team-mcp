@@ -211,7 +211,7 @@ export function registerUnityTools(server: Server) {
     {
       description:
         'See the project. "game" is the main camera (including UI while playing), "scene" is the scene view, "object" shows one ' +
-        "object from the front, right, top and at an angle in a single image.",
+        "object without its surroundings from the front, right, top and at an angle in a single image.",
       inputSchema: {
         view: z.enum(["game", "scene", "object"]).default("game"),
         path: z.string().optional().describe('Object to show, for view "object"'),

@@ -268,6 +268,8 @@ namespace UnityMcp
             if (path == "") throw new CommandException("This scene was never saved; pass \"asset\".");
             if (path != scene.path && File.Exists(path)) throw new CommandException($"{path} already exists.");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
+            // Pending undo steps would mark the scene as changed again right after saving it.
+            Undo.FlushUndoRecordObjects();
             if (!EditorSceneManager.SaveScene(scene, path)) throw new CommandException($"Could not save {path}.");
             return path;
         }

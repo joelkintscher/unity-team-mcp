@@ -8,7 +8,8 @@
   "engines": { "node": ">=22.13" },
   "scripts": {
     "build": "tsc",
-    "test": "tsc && node --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\""
+    "test": "tsc && node --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\"",
+    "test:editor": "tsc && node --disable-warning=ExperimentalWarning --test test/editor.test.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

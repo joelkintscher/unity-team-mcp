@@ -267,8 +267,11 @@ namespace UnityMcp
                     throw new CommandException($"{shader.name} has no property \"{name}\". See unity_inspect.");
                 if ((bool)value) material.EnableKeyword(name);
                 else material.DisableKeyword(name);
-                if (name == "_EMISSION" && (bool)value)
-                    material.globalIlluminationFlags &= ~MaterialGlobalIlluminationFlags.EmissiveIsBlack;
+                // URP derives the keyword from these flags whenever it imports the material.
+                if (name == "_EMISSION")
+                    material.globalIlluminationFlags = (bool)value
+                        ? MaterialGlobalIlluminationFlags.BakedEmissive
+                        : MaterialGlobalIlluminationFlags.EmissiveIsBlack;
                 return;
             }
             switch (shader.GetPropertyType(index))

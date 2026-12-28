@@ -13,6 +13,8 @@ namespace UnityMcp
         /// <summary>Returns an id for Cancel. Names are full test names or prefixes; empty runs everything.</summary>
         string Run(bool playMode, string[] names);
         void Cancel(string run);
+        /// <summary>True until the framework has cleaned up, which includes opening the previous scenes again.</summary>
+        bool Busy { get; }
     }
 
     public class TestOutcome
@@ -93,8 +95,8 @@ namespace UnityMcp
         internal static JToken Status(JObject p)
         {
             if (run == null || run.Id != (string)p["id"]) return new JObject { ["state"] = "unknown" };
-            // Play mode tests need a moment to return to edit mode after the last result.
-            if (run.Report == null || EditorApplication.isPlayingOrWillChangePlaymode) return new JObject { ["state"] = "running" };
+            // The last result arrives before play mode ends and the previous scenes are open again.
+            if (run.Report == null || EditorApplication.isPlayingOrWillChangePlaymode || Runner != null && Runner.Busy) return new JObject { ["state"] = "running" };
             return new JObject { ["state"] = "finished", ["report"] = run.Report.DeepClone() };
         }
 
