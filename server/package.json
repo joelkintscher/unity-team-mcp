@@ -1,0 +1,21 @@
+{
+  "name": "unity-mcp-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MCP server for Unity 6 with multi-agent coordination and automated playtests",
+  "type": "module",
+  "bin": { "unity-mcp": "dist/index.js" },
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --disable-warning=ExperimentalWarning --test \"test/*.test.mjs\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.0"
+  }
+}

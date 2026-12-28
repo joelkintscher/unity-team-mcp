@@ -1,0 +1,9 @@
+{
+    "name": "UnityMcp.Editor",
+    "rootNamespace": "UnityMcp",
+    "references": [],
+    "includePlatforms": ["Editor"],
+    "overrideReferences": true,
+    "precompiledReferences": ["Newtonsoft.Json.dll"],
+    "autoReferenced": false
+}

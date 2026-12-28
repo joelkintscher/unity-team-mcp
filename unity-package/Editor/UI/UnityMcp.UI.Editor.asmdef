@@ -1,0 +1,11 @@
+{
+    "name": "UnityMcp.UI.Editor",
+    "rootNamespace": "UnityMcp",
+    "references": ["UnityMcp.Editor", "UnityEngine.UI"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_MCP_UGUI"],
+    "versionDefines": [
+        { "name": "com.unity.ugui", "expression": "1.0.0", "define": "UNITY_MCP_UGUI" }
+    ]
+}

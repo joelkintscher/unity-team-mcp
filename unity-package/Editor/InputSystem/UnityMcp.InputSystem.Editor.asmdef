@@ -1,0 +1,11 @@
+{
+    "name": "UnityMcp.InputSystem.Editor",
+    "rootNamespace": "UnityMcp",
+    "references": ["UnityMcp.Editor", "Unity.InputSystem"],
+    "includePlatforms": ["Editor"],
+    "autoReferenced": false,
+    "defineConstraints": ["UNITY_MCP_INPUT_SYSTEM", "ENABLE_INPUT_SYSTEM"],
+    "versionDefines": [
+        { "name": "com.unity.inputsystem", "expression": "1.4.0", "define": "UNITY_MCP_INPUT_SYSTEM" }
+    ]
+}
