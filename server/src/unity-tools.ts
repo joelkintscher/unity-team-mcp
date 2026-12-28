@@ -25,7 +25,10 @@ interface RunStatus<Report> {
 const read = <T>(command: string, params: object = {}, timeoutMs?: number) =>
   ctx().unity.call<T>(command, params, { readOnly: true, timeoutMs });
 
-export const readStatus = () => read<EditorStatus>("status");
+/** Unity can lose a request while it reloads scripts. Asking again costs nothing, so do not wait long for the answer. */
+const POLL_MS = 5_000;
+
+export const readStatus = () => read<EditorStatus>("status", {}, POLL_MS);
 
 /** Imports changed files, compiles, and waits until Unity is idle again. */
 export async function compile(agent: string, timeoutSeconds: number, extra?: Extra) {
@@ -62,7 +65,7 @@ async function runExclusively<Report>(
     const start = Date.now();
     for (let tick = 1; ; tick++) {
       await sleep(500);
-      const s = await read<RunStatus<Report>>(what.status, { id });
+      const s = await read<RunStatus<Report>>(what.status, { id }, POLL_MS);
       if (s.state === "finished") return { id, report: s.report! };
       if (s.state === "unknown") throw new Error(`Unity lost track of the ${what.name}. Was the editor restarted?`);
       if (Date.now() - start > (params.timeout + graceSeconds) * 1000) throw new Error(`The ${what.name} did not finish in time.`);
