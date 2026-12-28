@@ -1,6 +1,6 @@
 {
   "name": "com.joelkintscher.unity-mcp",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "displayName": "Unity MCP",
   "description": "Lets AI agents see, edit and playtest this project through the Unity MCP server.",
   "unity": "6000.0",

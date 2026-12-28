@@ -22,7 +22,7 @@ if (process.argv[2] === "dashboard") {
   const { url, server } = await Dashboard.start(ctx(), { background: false });
   console.log(server ? `Dashboard: ${url} (Ctrl+C to stop)` : `The dashboard is already running: ${url}`);
 } else {
-  const server = new McpServer({ name: "unity-mcp", version: "0.3.0" }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: "unity-mcp", version: "0.4.0" }, { instructions: INSTRUCTIONS });
   registerTeamTools(server);
   registerUnityTools(server);
 

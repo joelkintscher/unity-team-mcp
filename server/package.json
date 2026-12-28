@@ -1,6 +1,6 @@
 {
   "name": "unity-mcp-server",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "MCP server for Unity 6 with multi-agent coordination and automated playtests",
   "type": "module",
