@@ -116,12 +116,14 @@ It searches the scripts under `Assets`, except `Editor` folders and packages.
 | Team | `team_join`, `team_status`, `team_note`, `lock`, `dashboard` |
 | Tasks | `task_plan`, `task_next`, `task_update`, `task_changes`, `task_undo`, `task_clear` |
 | Look | `unity_status`, `unity_console`, `unity_hierarchy`, `unity_inspect`, `unity_find_assets`, `unity_screenshot` |
-| Change | `unity_edit` (scenes and prefabs), `unity_edit_assets` (materials, ScriptableObjects, import settings, files), `unity_open_scene`, `unity_compile`, `unity_call` |
+| Change | `unity_edit` (scenes and prefabs), `unity_edit_assets` (materials, ScriptableObjects, import settings, files), `unity_open_scene`, `unity_compile`, `unity_code`, `unity_call` |
 | Test | `unity_playtest`, `unity_test` (Unity Test Framework), `unity_check` |
 
 `unity_edit` applies several changes as one unit: if one fails, all changes of the call are undone. In a scene, Ctrl+Z takes back the whole call afterwards.
 
-`unity_call` runs a static method of the project's own scripts. That is how agents do what no tool covers, such as painting a tilemap or baking lighting: they write a method in an `Editor` folder, compile, and call it.
+`unity_code` runs C# statements in the editor. That is how agents do what no tool covers, such as shaping terrain, building an animator controller or baking lighting. It leaves no file in the project and needs no script reload. The code can do whatever an editor script can, so let your client ask before it runs if you want to see it first.
+
+`unity_call` runs a static method of the project's own scripts, such as a build script.
 
 ## Limitations
 

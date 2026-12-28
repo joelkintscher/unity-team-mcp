@@ -75,6 +75,7 @@ namespace UnityMcp
                 ["edit_assets"] = AssetCommands.Edit,
                 ["check"] = HealthCheck.Run,
                 ["call"] = MethodCaller.Call,
+                ["code"] = CodeRunner.Run,
                 ["screenshot"] = Screenshots.Take,
                 ["playtest_start"] = Playtest.Start,
                 ["playtest_status"] = Playtest.Status,

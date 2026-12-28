@@ -246,6 +246,24 @@ describe("the package in a real editor", { skip: PROJECT ? false : "needs test-p
     await assert.rejects(call("UnityEditor.Undo.PerformUndo"), /in the project's scripts/);
   });
 
+  test("code runs without a file in the project", async () => {
+    const run = (code) => u.call("unity_code", { code });
+    const result = await run(`using System.Text;
+      var names = new StringBuilder();
+      foreach (var hero in new[] { "a", "b" }) names.Append(hero);
+      Debug.Log("from code");
+      return new { names = names.ToString(), type = typeof(TeamTestHero).Name, scene = SceneManager.GetActiveScene().path };`);
+    assert.deepEqual(result.returned, { names: "ab", type: "TeamTestHero", scene: SCENE });
+    assert.equal(result.log[0].message, "from code");
+    assert.equal((await run("new GameObject(\"x\").name = \"FromCode\";")).returned, null);
+    assert.match(await u.tree(), /FromCode/);
+    await run("Object.DestroyImmediate(GameObject.Find(\"FromCode\"));");
+    await assert.rejects(run("var a = 1;\nreturn a + missing;"), /nothing was run:\s+line 2: CS0103: .*missing/);
+    await assert.rejects(run("int[] none = null;\n\nreturn none.Length;"), /threw NullReferenceException[^]*code:3/);
+    assert.equal((await run("return 1 + 1;")).returned, 2);
+    await u.edit({ op: "save_scene" });
+  });
+
   test("a scene changed on disk is loaded again instead of blocking the editor", async () => {
     await u.edit({ op: "create", path: "OnDisk" }, { op: "save_scene" });
     assert.ok((await u.call("unity_status")).scenes.every((s) => !s.dirty), "saved means saved");

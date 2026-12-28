@@ -47,16 +47,24 @@ namespace UnityMcp
                 }
             }).ToArray();
 
+            return Invoke(name, () => method.Invoke(null, values));
+        }
+
+        /// <summary>Runs something by reflection and reports its result and what it logged.</summary>
+        public static JObject Invoke(string name, Func<object> run)
+        {
             var start = ConsoleLog.LastSeq;
             object result;
             try
             {
-                result = method.Invoke(null, values);
+                result = run();
             }
             catch (TargetInvocationException e)
             {
                 var inner = e.InnerException ?? e;
-                throw new CommandException($"{name} threw {inner.GetType().Name}: {inner.Message}\n{inner.StackTrace}");
+                // Without the lines of this very call.
+                var stack = (inner.StackTrace ?? "").Split('\n').Where(l => !l.Contains("System.Reflection.RuntimeMethodInfo"));
+                throw new CommandException($"{name} threw {inner.GetType().Name}: {inner.Message}\n{string.Join("\n", stack).Trim()}");
             }
             return new JObject
             {
@@ -65,7 +73,7 @@ namespace UnityMcp
             };
         }
 
-        private static System.Collections.Generic.IEnumerable<System.Reflection.Assembly> LoadedAssemblies() =>
+        public static System.Collections.Generic.IEnumerable<System.Reflection.Assembly> LoadedAssemblies() =>
 #if UNITY_6000_5_OR_NEWER
             UnityEngine.Assemblies.CurrentAssemblies.GetLoadedAssemblies();
 #else

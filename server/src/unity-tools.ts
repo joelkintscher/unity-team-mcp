@@ -309,9 +309,9 @@ export function registerUnityTools(server: Server) {
     "unity_call",
     {
       description:
-        "Call a static method of the project's own scripts in the editor and return its result. For everything the other tools do " +
-        "not cover (tilemaps, terrain, animator controllers, baking, builds): write a static method in an Editor folder, run " +
-        "unity_compile, then call it. Keeps the editor busy until it returns; its Debug.Log output is included.",
+        "Call a static method of the project's own scripts in the editor and return its result, e.g. the project's build script or a " +
+        "level generator. Keeps the editor busy until it returns; its Debug.Log output is included. For something you need only " +
+        "once, unity_code is quicker.",
       inputSchema: {
         agent: agentOptional,
         method: z.string().describe("Namespace.Type.Method"),
@@ -319,23 +319,47 @@ export function registerUnityTools(server: Server) {
         timeout: z.number().int().min(5).max(3600).default(120).describe("Seconds"),
       },
     },
-    async ({ agent, method, args, timeout }, extra) => {
-      const { board, unity, self } = ctx();
-      const who = agent ?? self();
-      board.lock(who, [EDITOR]);
-      const start = Date.now();
-      const alive = setInterval(() => {
-        board.heartbeat(who);
-        progress(extra, (Date.now() - start) / 1000).catch(() => {});
-      }, 10_000);
-      try {
-        return text(await unity.call("call", { method, args }, { timeoutMs: timeout * 1000 }));
-      } finally {
-        clearInterval(alive);
-        board.unlock(who, [EDITOR]);
-      }
-    },
+    ({ agent, method, args, timeout }, extra) => runInEditor(agent, "call", { method, args }, timeout, extra),
   );
+
+  server.registerTool(
+    "unity_code",
+    {
+      description:
+        "Run C# statements in the editor and return their result, without a file in the project and without a script reload. For " +
+        "everything the other tools do not cover: terrain, tilemaps, animator controllers, lighting, NavMesh, importers, questions " +
+        "about many objects at once. All of the editor API and the project's public types are available. `return` a value to see " +
+        "it; Debug.Log output is included. It changes the project directly: use Undo, EditorUtility.SetDirty and " +
+        "EditorSceneManager.MarkSceneDirty as in any editor script, and lock what you change. Prefer unity_edit and " +
+        "unity_edit_assets where they suffice; they check locks and undo failed changes.",
+      inputSchema: {
+        agent: agentOptional,
+        code: z.string().max(100_000).describe(
+          "Statements, not a class. Local functions are fine. Common namespaces are imported; put further using lines at the top"),
+        timeout: z.number().int().min(5).max(3600).default(120).describe("Seconds"),
+      },
+      annotations: { destructiveHint: true },
+    },
+    ({ agent, code, timeout }, extra) => runInEditor(agent, "code", { code }, timeout, extra),
+  );
+
+  /** Runs code of the project or of the agent while nobody else uses the editor. */
+  async function runInEditor(agent: string | undefined, command: string, params: object, timeout: number, extra: Extra) {
+    const { board, unity, self } = ctx();
+    const who = agent ?? self();
+    board.lock(who, [EDITOR]);
+    const start = Date.now();
+    const alive = setInterval(() => {
+      board.heartbeat(who);
+      progress(extra, (Date.now() - start) / 1000).catch(() => {});
+    }, 10_000);
+    try {
+      return text(await unity.call(command, params, { timeoutMs: timeout * 1000 }));
+    } finally {
+      clearInterval(alive);
+      board.unlock(who, [EDITOR]);
+    }
+  }
 
   // ---- Test ----
 
